@@ -44,10 +44,10 @@ The below table describes the technical limits of Nebula, you will most likely e
 | Area | Limit | Notes |
 |---|---|---|
 | Meshes | 16,384 | |
-| Mesh LODs | 65,536 | Four for each mesh when all meshes are used |
+| Mesh LODs | 65,536 | Four for each mesh when all meshes are used. A single mesh can use up to 8 |
 | Vertices | 128 MB | About 2.1 million static or 1.4 million skinned vertices |
 | Indices | 128 MB | About 33.5 million indices |
-| Instances | 65,536 | All of them can be visible at once |
+| Instances | 65,536 | All of them can be visible at once. Those that share a mesh and material are drawn together |
 | Skinned Instances | 1,024 | Up to 256 bones each |
 | Materials | 65,536 | |
 | Mesh Types | 128 | Each can have its own scene, depth and shadow pipeline |
@@ -67,9 +67,67 @@ Nebula is designed as a modern bindless gpu driven rendering engine. What does t
 
 All scene resources are stored in persistent large buffers on the GPU. This includes things like meshes, lods, materials, instances etc. Resources interact and depend on each other via indices into the global buffers. Notably Nebula uses a global vertex and index buffers for all meshes (inspired by ID tech and other modern renderers). This allows the GPU to access all vertex data without the need of cpu side commands.
 
-Scenes are culled on the GPU using a compute shader, draw calls are setup in draw indirect buffers. The CPU does not issue individual draw calls, but instead grouped calls based on batched passes using MultiDrawIndirect. All render pass data is sent to the GPU via a root constant (indices pointing towards the srv descriptors of the buffers).
+Scenes are culled on the GPU using a compute shader, draw calls are setup in draw indirect buffers by a second one. The CPU does not issue individual draw calls, but instead grouped calls based on batched passes using MultiDrawIndirect. All render pass data is sent to the GPU via a root constant (indices pointing towards the srv descriptors of the buffers).
 
 We aim to keep pipeline counts low, and only use a single global root signature for all shaders. This follows a similar approach to Frostbite and Cyberpunk 2077. By default we allocate 128 byte for a dynamic push / root constant, and provide CBV access to shaders that may need it (such as camera position data).
+
+### Automatic Instancing
+
+Objects that look the same are drawn with a single instanced draw. There is nothing to set up for this: add entities with a `Renderable` as usual, and the engine finds out which of them can be drawn together.
+
+Objects end up in the same draw if they share all of these:
+
+- **Mesh**: The same `Handle<Mesh>`. Each level of detail is a draw of its own.
+- **Material**: The same `Handle<PbrMaterial>`. Two materials with the same values still count as different ones.
+- **Pipeline**: Follows from the type of the mesh (such as static or skinned) and the kind of material, so it's always the same if the other two are.
+
+Skinned objects are drawn together as well, even if each plays another animation. Transparent objects are not, as they have to be drawn in order from back to front.
+
+This matters most for the depth and shadow passes, where the number of draws is the limit rather than the pixels. To get the most out of it, create a material once and use its handle for many objects, instead of creating one for each object. Objects that share nothing still work, each is then a draw of its own.
+
+If you write a vertex shader, don't use `SV_InstanceID` to find the instance. In Direct3D it starts at 0 for every draw and ignores the first instance, see [Draw Ids](#draw-ids) for what to use instead.
+
+### Multithreading
+
+Work that is done for each object is spread over up to 8 threads: updating transforms and visibility, preparing the instances for the GPU, and sampling animations. Entities with a parent (`ChildOf`) are still updated on a single thread, as is everything a game does in its own update.
+
+Games can use the same for their own systems with `RunParallel`, which splits the entities of a query over the threads and returns once all of them are done. The work is a struct that implements `IComponentJob`, with the components as spans:
+
+```csharp
+using Nebula.Threading;
+
+public struct MoveJob : IComponentJob<Transform3D, Velocity>
+{
+    public required float DeltaTime;
+
+    public readonly void Execute(int first, Span<Transform3D> transforms, Span<Velocity> velocities)
+    {
+        for (var i = 0; i < transforms.Length; i++)
+        {
+            transforms[i].Translation += velocities[i].Value * DeltaTime;
+        }
+    }
+}
+
+// ...
+
+var query = world.CreateQuery()
+    .With<Transform3D>()
+    .With<Velocity>()
+    .Build();
+
+var job = new MoveJob { DeltaTime = deltaTime };
+query.RunParallel<MoveJob, Transform3D, Velocity>(ref job);
+```
+
+A few things to look out for:
+
+- `Execute` is called from multiple threads at once, all with the same job. Only change the components you are given, and use `Interlocked` for anything that is shared, such as a total.
+- Don't create or delete entities, and don't add or remove components.
+- `first` is the index of the first of these entities within the query, for example to write results to an array.
+- Queries with up to 1,024 entities run on the calling thread, as waking up others would take longer. Set `batchSize` to something lower if each entity is a lot of work, animations use 4.
+
+Work that isn't about entities can use `JobPool.Run` with an `IRangeJob`. Neither allocates, so both can be used in every frame.
 
 ### Descriptor Heaps & Descriptor Handles
 
@@ -441,13 +499,13 @@ Global `uint` buffer containing all indices.
 
 ### Instances
 
-Every instance in the scene will have an item in this buffer. This determines where a mesh should be rendered alongside the material, optional skinning transforms, flags and the render pipeline.
+Every instance in the scene will have an item in this buffer. This determines where a mesh should be rendered alongside the material, optional skinning transforms, flags, the render pipeline and the draw group.
 
 The render pipeline can override the pbr material if needed (in that case, just set it to 0).
 
 ### Visible Scene Instances
 
-The index of the instance for each draw of the scene, written by the culling compute shader.
+The indices of the instances that are visible in the scene, written by the culling compute shader. There is a block of `MaxInstances` for each level of detail. Within those, each draw group has a range that is large enough for all of its instances.
 
 ### Visible Shadow Instances
 
@@ -473,9 +531,17 @@ Each cell has a bit for every light, so there is no limit to how many lights can
 
 Bone transforms for skinning.
 
+### Draw Groups
+
+The instances that are drawn together, see [Automatic Instancing](#automatic-instancing). Each has a pipeline, a mesh, how many instances there are, and where its range starts within the visible instances. This is calculated on the CPU, and only uploaded when it changes.
+
+### Visible Counts
+
+How many instances of each draw group are visible, for each level of detail or shadow cascade. The culling compute shader counts these, and the one that builds the draws turns each that isn't 0 into a draw.
+
 ### Indirect Scene Arguments
 
-The draw arguments for the scene, written by the culling compute shader. There is room for `MaxInstances` draws, shared by all pipelines.
+The draw arguments for the scene, written by the compute shader that builds the draws. There is room for `MaxInstances` draws, shared by all pipelines.
 
 ### Indirect Shadow Arguments
 
@@ -483,17 +549,17 @@ The draw arguments for shadows, with a block of `MaxInstances` for each cascade.
 
 ### Draw Offsets
 
-Where the draws of each pipeline start within the indirect arguments. This is calculated on the CPU each frame from how many instances each pipeline has, so there is always enough room for all of them to be visible.
+Where the draws of each pipeline start within the indirect arguments. This is calculated on the CPU from how many instances each pipeline has, so there is always enough room, even if each instance is a draw of its own.
 
 ### Indirect Count
 
 A global indirect count buffer for all passes to write to. 
 The first 8 counts are reserved for specialized passes.
 
-The next block of `MaxPipelines` is reserved for the scene compute shader and rendering.
+The next block of `MaxPipelines` is reserved for the draws of the scene.
 
 Afterwards there is a block of `MaxPipelines` for each shadow cascade.
 
 ### Draw Ids
 
-Counts up from 0 to `MaxInstances`. It is bound as a per instance vertex buffer, so together with the first instance of a draw, the vertex shader knows which draw it belongs to. That is used to look up the instance in the visible instances.
+Counts up from 0, with a number for each of the visible scene instances. It is bound as a per instance vertex buffer, which unlike `SV_InstanceID` starts at the first instance of the draw. The vertex shader uses it to look up its instance in the visible instances.
