@@ -12,13 +12,13 @@ Nebula is a D3D12 based GPU driven renderer using modern bindless techniques.
 
 ## Minimum Requirements
 
-Nebula makes use of dynamic resources and D3D12 Shader Model 6.6. This places a hard minimum system requirements for the engine.
+Nebula makes use of dynamic resources, D3D12 Feature Level 12_1 and Shader Model 6.6. This places hard minimum system requirements on the engine.
 The recommended requirements bring in support for Enhanced Barriers. These are not currently used, but may become minimum requirements in the future.
 
 | GPU | Minimum | Recommended |
 |---|---|---|
-| AMD | GCN3 | RDNA1 |
-| Nvidia | Maxwell1 | Maxwell1 |
+| AMD | GCN5 | RDNA1 |
+| Nvidia | Maxwell2 | Maxwell2 |
 | Intel | Gen11 | Xe-HPG |
 | Qualcomm | X1 | X1 |
 
@@ -44,13 +44,17 @@ The below table describes the technical limits of Nebula, you will most likely e
 | Area | Limit | Notes |
 |---|---|---|
 | Meshes | 16,384 | |
-| Mesh LODs | 65,536 | |
-| Vertices | 128 MB | |
-| Indices | 128 MB | |
-| Instances | 65,536 | |
-| Skinned Instances | 4096 | |
+| Mesh LODs | 65,536 | Four for each mesh when all meshes are used |
+| Vertices | 128 MB | About 2.1 million static or 1.4 million skinned vertices |
+| Indices | 128 MB | About 33.5 million indices |
+| Instances | 65,536 | All of them can be visible at once |
+| Skinned Instances | 1,024 | Up to 256 bones each |
 | Materials | 65,536 | |
-| Unique Pipelines | 128 | |
+| Mesh Types | 128 | Each can have its own scene, depth and shadow pipeline |
+| Lights | 1,024 | One is reserved for the sun. Every pixel checks every light, so performance drops well before this |
+| Shadow Maps | 4 | All used by the sun, one for each cascade. Point and spot lights do not cast shadows yet |
+| Gizmos | 16,384 | Up to 2,048 of each type can be visible at once |
+
 
 ## Useful Resources
 
@@ -65,25 +69,25 @@ All scene resources are stored in persistent large buffers on the GPU. This incl
 
 Scenes are culled on the GPU using a compute shader, draw calls are setup in draw indirect buffers. The CPU does not issue individual draw calls, but instead grouped calls based on batched passes using MultiDrawIndirect. All render pass data is sent to the GPU via a root constant (indices pointing towards the srv descriptors of the buffers).
 
-We keep pipeline count low and keep root signatures even lower at only two root signatures which are generated at startup used for all shaders. This follows a similar approach to Frostbite and Cyberpunk 2077. By default we allocate 128 byte for a dynamic push / root constant, and provide CBV access to shaders that may need it (such as camera position data).
+We aim to keep pipeline counts low, and only use a single global root signature for all shaders. This follows a similar approach to Frostbite and Cyberpunk 2077. By default we allocate 128 byte for a dynamic push / root constant, and provide CBV access to shaders that may need it (such as camera position data).
 
 ### Descriptor Heaps & Descriptor Handles
 
-CPU only staging descriptor heaps are no used, resources are allocated directly to GPU visible heaps, and indexed within the shader. This does not apply to RTV and DSVs.
+CPU only staging descriptor heaps are not used, resources are allocated directly to GPU visible heaps, and indexed within the shader. This does not apply to RTV and DSVs.
 
-It's important that we don't free these resources while the GPU is using them, otherwise we will encounter undefined behavior. It's also especially important that we don't mess up what type of index we point towards. This is done by reference counting usages.
+It's important that we don't free these resources while the GPU is using them, otherwise we will encounter undefined behavior. It's also especially important that we don't mess up what type of index we point towards. Disposing a resource only releases it once the GPU has finished with it.
 
-Whenever a resource is created in Nebula (buffer, texture or sampler), one or more descriptors are assigned to the resource based on its usage. These descriptors are stored in a universal GPU visible descriptor heap - and are cleaned up when safe.
+Whenever a buffer or texture is created in Nebula, one or more descriptors are assigned to the resource based on its usage. These descriptors are stored in a universal GPU visible descriptor heap - and are cleaned up when safe. Samplers have a heap of their own.
 
 You can obtain the internal index to a resource descriptor by calling the `GetDescriptorIndex(DescriptorType type)` method on the resource. 
 
-Depending on the value of `DescriptorType` will will retrieve the following:
+Depending on the value of `DescriptorType` it will retrieve the following:
 
-- **ConstantBuffer**: CBV
-- **Read**: SRV
-- **Write**: UAV
+- **Constant**: CBV
+- **ShaderRead**: SRV
+- **ShaderWrite**: UAV
 
-If the resource has not been setup with the appropriate usages, an exception will be thrown. An exception will also be thrown if attempting to access `ConstantBuffer` on textures.
+If the resource has not been setup with the appropriate usages, an exception will be thrown. An exception will also be thrown if attempting to access `Constant` on textures.
 
 It's important to note that this index is only valid as long as the resource is alive, descriptor indices are reused as needed.
 
@@ -113,36 +117,36 @@ private struct ComputeConstants
 ```csharp
 var computeConstants = new ComputeConstants
 {
-    IndirectArgsBuffer = indirectArgsBuffer.GetDescriptorIndex(DescriptorType.Write),
-    IndirectCountBuffer = indirectCountBuffer.GetDescriptorIndex(DescriptorType.Write),
+    IndirectArgsBufferIndex = indirectArgsBuffer.GetDescriptorIndex(DescriptorType.ShaderWrite),
+    IndirectCountBufferIndex = indirectCountBuffer.GetDescriptorIndex(DescriptorType.ShaderWrite),
 };
-pass.PushConstant(ref computeConstants);
+pass.SetConstant(ref computeConstants);
 ```
 
 3. In your shader you can access as following
 
-```hlsl
+```slang
+#include "Nebula/Shaders/Assets/core.slang"
+
 struct ComputeConstants
 {
-    DescriptorHandle<RWStructuredBuffer<DrawIndexedArguments>> indirectArgsBuffer;
-    DescriptorHandle<RWBuffer<uint>> indirectCountBuffer;
+    DescriptorHandle<RWStructuredBuffer<IndirectCommand>> indirectArgsBuffer;
+    DescriptorHandle<RWStructuredBuffer<uint>> indirectCountBuffer;
 };
 
-[[vk::push_constant]]
-ComputeConstants constant;
+uniform ConstantBuffer<ComputeConstants> constant : CONSTANT_DATA;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
 void main(uint3 dispatchThreadID : SV_DispatchThreadID)
 {
-    DrawIndexedArguments args;
-    args.IndexCountPerInstance = 3;
-    args.InstanceCount = 1;
-    args.StartIndexLocation = 0;
-    args.BaseVertexLocation = 0;
-    args.StartInstanceLocation = 0;
+    constant.indirectArgsBuffer[0].mdiConstant = 0;
+    constant.indirectArgsBuffer[0].drawArgs.indexCount = 3;
+    constant.indirectArgsBuffer[0].drawArgs.instanceCount = 1;
+    constant.indirectArgsBuffer[0].drawArgs.firstIndex = 0;
+    constant.indirectArgsBuffer[0].drawArgs.baseVertex = 0;
+    constant.indirectArgsBuffer[0].drawArgs.firstInstance = 0;
 
-    constant.indirectArgsBuffer[0] = args;
     constant.indirectCountBuffer[0] = 1;
 }
 ```
@@ -171,15 +175,17 @@ private struct ComputeConstants
 // C# type validation still available
 var computeConstants = new ComputeConstants
 {
-    IndirectArgsBufferIndex = indirectArgsBuffer.GetDescriptorIndex(DescriptorType.Write),
-    IndirectCountBufferIndex = indirectCountBuffer.GetDescriptorIndex(DescriptorType.Write),
+    IndirectArgsBufferIndex = indirectArgsBuffer.GetDescriptorIndex(DescriptorType.ShaderWrite),
+    IndirectCountBufferIndex = indirectCountBuffer.GetDescriptorIndex(DescriptorType.ShaderWrite),
 };
-pass.PushConstant(ref computeConstants);
+pass.SetConstant(ref computeConstants);
 ```
 
 3. In your shader you can access as following
 
-```hlsl
+```slang
+#include "Nebula/Shaders/Assets/core.slang"
+
 struct ComputeConstants
 {
     // Note how these are raw uints
@@ -187,23 +193,24 @@ struct ComputeConstants
     uint indirectCountBufferIndex;
 };
 
-[[vk::push_constant]]
-ComputeConstants constant;
+uniform ConstantBuffer<ComputeConstants> constant : CONSTANT_DATA;
 
 [shader("compute")]
 [numthreads(1, 1, 1)]
 void main(uint3 dispatchThreadID : SV_DispatchThreadID)
 {
-    DrawIndexedArguments args;
-    args.IndexCountPerInstance = 3;
-    args.InstanceCount = 1;
-    args.StartIndexLocation = 0;
-    args.BaseVertexLocation = 0;
-    args.StartInstanceLocation = 0;
-
     // Note the usage of .view<T>()
-    constant.indirectArgsBufferIndex.view<RWStructuredBuffer<DrawIndexedArguments>>()[0] = args;
-    constant.indirectCountBufferIndex.view<RWBuffer<uint>>()[0] = 1;
+    RWStructuredBuffer<IndirectCommand> indirectArgs = constant.indirectArgsBufferIndex.view<RWStructuredBuffer<IndirectCommand>>();
+    RWStructuredBuffer<uint> indirectCount = constant.indirectCountBufferIndex.view<RWStructuredBuffer<uint>>();
+
+    indirectArgs[0].mdiConstant = 0;
+    indirectArgs[0].drawArgs.indexCount = 3;
+    indirectArgs[0].drawArgs.instanceCount = 1;
+    indirectArgs[0].drawArgs.firstIndex = 0;
+    indirectArgs[0].drawArgs.baseVertex = 0;
+    indirectArgs[0].drawArgs.firstInstance = 0;
+
+    indirectCount[0] = 1;
 }
 ```
 
@@ -211,37 +218,32 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID)
 
 ### Classes & Types
 
-#### Assets<T
+#### `Assets<T>`
 
-The assets storage is a generic collection that contains all assets for a specifid asset type `T`.
-Assets are ref counted and accessed via a `Handle{T}`. We also support the concept of a default asset for
+The assets storage is a generic collection that contains all assets for a specific asset type `T`.
+Assets are ref counted and accessed via a `Handle<T>`. We also support the concept of a default asset for
 cases where an asset cannot be found, is still loading or is invalid.
 
 Assets can be added, removed and queried from the storage. Although if loading from disk, assets should be loaded
-via the `AssetLoader`
+via the `AssetManager`
 
-#### Handle<T
+#### `Handle<T>`
 
-A lightweight reference to an asset stored in `Assets{T}`. Instead of directly accessing and storing assets
-we use handles. Handles also allow us to dynamically replace the asset backing the handle (such as hot-reading).
+A lightweight reference to an asset stored in `Assets<T>`. Instead of directly accessing and storing assets
+we use handles. Handles also allow us to dynamically replace the asset backing the handle (such as hot reloading).
 
 #### `AssetManager`
 
 The AssetManager is responsible for loading assets from disk. If provided with the same uri+type it will
-return the same `Handle{T}` ensuring resources are only loaded once.
+return the same `Handle<T>` ensuring resources are only loaded once.
 
-Internally the asset loader will add the asset to an appropriate asset storage via `Assets{T}`.
+Internally the asset manager will add the asset to an appropriate asset storage via `Assets<T>`.
 
-#### AssetProvider<T
+#### `AssetProvider<TAsset, TOptions>`
 
-The asset provider is registered for each support asset type `T`. It is responsible for the actual loading of the asset.
+The asset provider is registered for each supported asset type. It is responsible for the actual loading of the asset.
 
-Assets providers are also responsible for "cooking" assets, that is turning them into `.nasset` files which nebula can load without any processing.
-
-For example: When loading a mesh, lots of work is done to process vertices, optimize, generate LODs etc. Doing this every time on startup is expensive, instead
-Nebula will process an asset if it does not exist (or is outdated) and store it next to your executable for next launch and distribution.
-
-Asset cooking is entirely optional and does not have to be implemented within an AssetProvider.
+Assets are currently processed every time they are loaded. "Cooking" them into files which Nebula can load without any processing is planned.
 
 When providing a custom asset you will need to implement an asset provider for your type.
 
@@ -253,8 +255,11 @@ These assets are supported out of the box:
 - Font
 - Texture
 - Audio
+- Mesh
+- Scene (only the meshes of a model file)
+- Animation Clip
 
-Generally speaking you'll have to add support for your own asset types such as Meshes, Materials, Shaders etc.
+Materials are created in code and added to `Assets<PbrMaterial>`. Skinned models are loaded with `SkinnedModels`.
 
 ### Asset Storage
 
@@ -263,8 +268,12 @@ Generally speaking you'll have to add support for your own asset types such as M
 
 ### Hot Reloading
 
-AssetLoader will check the last modified time of the file on disk and if it has changed, it will reload the asset. While debugging
-Nebula will load assets from within the project directory, otherwise it will load from the bin directory.
+The `AssetManager` watches the `Assets` folder, and reloads an asset when its file changes. Handles stay the same, so everything using the asset gets the new version.
+
+By default this is the folder in the working directory. Two environment variables make it work on the source files instead, both can be set in `launchSettings.json`:
+
+- `NEBULA_ASSETS_PATH`: The project folder, which contains `Assets`.
+- `NEBULA_ENGINE_PATH`: The root of the Nebula repository, for the shaders of the engine itself.
 
 ### TODO:
 
@@ -422,6 +431,10 @@ Also contains `ScreenSizeThreshold` used to determine when the LOD should be act
 
 Global byte buffer containing all vertices of varying strides. 
 
+### Vertex Positions
+
+Global Vector4 buffer containing position data for all vertices. Used during depth pre-pass and shadow mapping to reduce memory bandwidth within the shaders.
+
 ### Indices
 
 Global `uint` buffer containing all indices.
@@ -432,20 +445,47 @@ Every instance in the scene will have an item in this buffer. This determines wh
 
 The render pipeline can override the pbr material if needed (in that case, just set it to 0).
 
-### Visible Instances
+### Visible Scene Instances
 
-Used for compute based gpu culling.
+The index of the instance for each draw of the scene, written by the culling compute shader.
+
+### Visible Shadow Instances
+
+The same for shadows, with a block of `MaxInstances` for each cascade.
 
 ### Materials
 
 PBR based material properties. 
 
+### Lights
+
+All lights within the scene, the first one is always the sun. This is a constant buffer, as reading every light for each pixel is a lot faster from one. This also limits how many lights there can be, as a constant buffer can be 64 KB at most.
+
 ### Bone Matrices
 
 Bone transforms for skinning.
 
-### Indirect Arguments
+### Indirect Scene Arguments
+
+The draw arguments for the scene, written by the culling compute shader. There is room for `MaxInstances` draws, shared by all pipelines.
+
+### Indirect Shadow Arguments
+
+The draw arguments for shadows, with a block of `MaxInstances` for each cascade.
+
+### Draw Offsets
+
+Where the draws of each pipeline start within the indirect arguments. This is calculated on the CPU each frame from how many instances each pipeline has, so there is always enough room for all of them to be visible.
 
 ### Indirect Count
 
-### DrawIds
+A global indirect count buffer for all passes to write to. 
+The first 8 counts are reserved for specialized passes.
+
+The next block of `MaxPipelines` is reserved for the scene compute shader and rendering.
+
+Afterwards there is a block of `MaxPipelines` for each shadow cascade.
+
+### Draw Ids
+
+Counts up from 0 to `MaxInstances`. It is bound as a per instance vertex buffer, so together with the first instance of a draw, the vertex shader knows which draw it belongs to. That is used to look up the instance in the visible instances.
