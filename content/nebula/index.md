@@ -87,6 +87,17 @@ This matters most for the depth and shadow passes, where the number of draws is 
 
 If you write a vertex shader, don't use `SV_InstanceID` to find the instance. In Direct3D it starts at 0 for every draw and ignores the first instance, see [Draw Ids](#draw-ids) for what to use instead.
 
+### Levels of Detail
+
+Objects that are small on screen are drawn with fewer triangles. This is automatic as well:
+
+- **Built-in shapes**: Spheres, capsules and cylinders get levels with half as many segments each.
+- **Imported models**: Static and skinned models are simplified while loading, up to 4 levels by default (`LodCount` for static models). Skinned models also keep what they need to bend at their joints.
+
+A simpler level is used once it is less than about half a pixel away from the full mesh, so the switch should not be visible. The size on screen, field of view and resolution are all taken into account. Shadows use the same level as the camera, otherwise objects would cast shadows on themselves.
+
+Use `DetailScale` on the `SceneRenderer` to trade quality for speed. Lower values than 1 switch to simpler levels earlier, and `float.PositiveInfinity` always draws the full mesh.
+
 ### Multithreading
 
 Work that is done for each object is spread over up to 8 threads: updating transforms and visibility, preparing the instances for the GPU, and sampling animations. Entities with a parent (`ChildOf`) are still updated on a single thread, as is everything a game does in its own update.
@@ -483,7 +494,7 @@ Points towards one or more mesh lods for actual index data  for rendering the me
 
 Provides information necessary for interpretation of the global index buffer (`IndexElementOffset` and `IndexElementCount`).
 
-Also contains `ScreenSizeThreshold` used to determine when the LOD should be active.
+Also contains `ScreenSizeThreshold` used to determine when the LOD should be active, see [Levels of Detail](#levels-of-detail).
 
 ### Vertices
 
@@ -509,7 +520,7 @@ The indices of the instances that are visible in the scene, written by the culli
 
 ### Visible Shadow Instances
 
-The same for shadows, with a block of `MaxInstances` for each cascade.
+The same for shadows, with a block of `MaxInstances` for each level of detail in each cascade.
 
 ### Materials
 
@@ -537,7 +548,7 @@ The instances that are drawn together, see [Automatic Instancing](#automatic-ins
 
 ### Visible Counts
 
-How many instances of each draw group are visible, for each level of detail or shadow cascade. The culling compute shader counts these, and the one that builds the draws turns each that isn't 0 into a draw.
+How many instances of each draw group are visible, for each level of detail in the scene and in each shadow cascade. The culling compute shader counts these, and the one that builds the draws turns each that isn't 0 into a draw.
 
 ### Indirect Scene Arguments
 
