@@ -51,7 +51,7 @@ The below table describes the technical limits of Nebula, you will most likely e
 | Skinned Instances | 1,024 | Up to 256 bones each |
 | Materials | 65,536 | |
 | Mesh Types | 128 | Each can have its own scene, depth and shadow pipeline |
-| Lights | 1,024 | One is reserved for the sun. Every pixel checks every light, so performance drops well before this |
+| Lights | 1,024 | One is reserved for the sun. Pixels only check the lights that reach their part of the view, so many small lights are a lot cheaper than large ones |
 | Shadow Maps | 4 | All used by the sun, one for each cascade. Point and spot lights do not cast shadows yet |
 | Gizmos | 16,384 | Up to 2,048 of each type can be visible at once |
 
@@ -459,7 +459,15 @@ PBR based material properties.
 
 ### Lights
 
-All lights within the scene, the first one is always the sun. This is a constant buffer, as reading every light for each pixel is a lot faster from one. This also limits how many lights there can be, as a constant buffer can be 64 KB at most.
+All lights within the scene, the first one is always the sun. This is a constant buffer, as reading several lights for each pixel is a lot faster from one. This also limits how many lights there can be, as a constant buffer can be 64 KB at most.
+
+The `Range` of a point or spot light is where it ends. It fades out towards that, and is at about half brightness at a quarter of it.
+
+### Light Clusters
+
+Which lights reach each part of what the camera sees, written by the light culling compute shader (clustered forward rendering). The view is split into 16 x 9 x 24 cells, which get deeper with the distance to the camera.
+
+Each cell has a bit for every light, so there is no limit to how many lights can overlap. In front of those is one more number with a bit for each group of 32 lights, so that pixels can skip the empty ones. The sun isn't part of this, as every pixel checks it.
 
 ### Bone Matrices
 
