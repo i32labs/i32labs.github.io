@@ -426,6 +426,8 @@ texture (see [Shadow Data](#shadow-data) for the sizes). If they don't all fit, 
 If a light is important to your game but often small on screen, increase its `ShadowPriority`. A value of 2 will treat the light as if it was twice as large. When there are more lights than we can draw shadows for, the shadows of the least important ones fade
 out, so that they don't suddenly disappear when another light takes their place.
 
+The same as with the sun, shadow maps are rotated around the direction of the light. A street lamp that points straight down would otherwise line up with the street, and the shadow of its pole would have steps along it.
+
 ### Filtering & Bias
 
 A shadow map only contains one depth per texel, so reading it directly gives hard and blocky edges. Both types of shadows use percentage-closer filtering (PCF), where we compare against several texels and average the result:
@@ -440,7 +442,7 @@ we instead work out how the depth changes along the surface, and compare each te
 
 - Opaque and cutout objects cast shadows, using the texture of the material for the latter
 - Transparent objects, water, billboards and particles do not
-- Every instance has a `CastsShadows` flag (see `GpuInstanceFlags`), which is on by default
+- Every instance has a `CastsShadows` flag (see `GpuInstanceFlags`), which is on by default. Pass `castShadow: false` to `CreateRenderable` to turn it off
 - Shadows are drawn with the same level of detail that the camera uses, otherwise objects would cast shadows on themselves
 
 ## Global Buffers
