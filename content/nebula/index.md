@@ -299,8 +299,36 @@ The assets storage is a generic collection that contains all assets for a specif
 Assets are ref counted and accessed via a `Handle<T>`. We also support the concept of a default asset for
 cases where an asset cannot be found or is invalid.
 
-Assets can be added, removed and queried from the storage. Although if loading from disk, assets should be loaded
-via the `AssetManager`
+In most cases you won't need to use this directly, as the `AssetManager` can add, load, query and release assets of any type. The storage is still useful
+when you need to go through every asset of a type, and can be found with `World.UniformProvider.GetUniform<Assets<T>>()`.
+
+#### `Handle<T>`
+
+A lightweight reference to an asset stored in `Assets<T>`. Instead of directly accessing and storing assets
+we use handles. Handles also allow us to dynamically replace the asset backing the handle (such as hot reloading).
+
+A handle is only a number (4 bytes), which means it can be copied and compared for free. The downside is that a handle does not keep its asset loaded, this is up to whoever
+loaded the asset (see [Releasing Assets](#releasing-assets)).
+
+#### `AssetManager`
+
+The AssetManager is the single place to work with assets of any type, and is available as `engine.Assets`:
+
+- **Load / LoadAndWait**: Loads an asset from disk
+- **Add**: Adds an asset that you created in code, such as a material
+- **TryGet**: Gets the asset behind a handle
+- **GetState**: Tells you if an asset is still loading, or if it failed
+- **Release**: Releases an asset once you no longer need it
+
+If provided with the same path+type it will return the same `Handle<T>`, ensuring resources are only loaded once. Internally the asset manager will add the asset
+to an appropriate asset storage via `Assets<T>`.
+
+There are two ways to load an asset:
+
+- **Load**: Returns a handle straight away, and loads the asset in the background. In most cases this is what you want.
+- **LoadAndWait**: Waits until the asset has loaded. This can easily take longer than a frame, so it should only be used during startup.
+
+Both use the options from `assets.json` (see [Asset Options](#asset-options)).
 
 It's important to note that a handle does not guarantee the asset is there, as it may still be loading. Use `TryGet` whenever you need the asset itself, this will return
 false until the asset has loaded. If you need to know why, `GetState` will return one of the following:
@@ -310,28 +338,8 @@ false until the asset has loaded. If you need to know why, `GetState` will retur
 - **Loaded**: The asset is ready to use
 - **Failed**: The asset could not be loaded, the reason will be in the log
 
-#### `Handle<T>`
-
-A lightweight reference to an asset stored in `Assets<T>`. Instead of directly accessing and storing assets
-we use handles. Handles also allow us to dynamically replace the asset backing the handle (such as hot reloading).
-
-#### `AssetManager`
-
-The AssetManager is responsible for loading assets from disk. If provided with the same path+type+options it will
-return the same `Handle<T>` ensuring resources are only loaded once.
-
-Internally the asset manager will add the asset to an appropriate asset storage via `Assets<T>`.
-
-There are two ways to load an asset:
-
-- **Load**: Returns a handle straight away, and loads the asset in the background. In most cases this is what you want.
-- **LoadAndWait**: Waits until the asset has loaded. This can easily take longer than a frame, so it should only be used during startup.
-
-Both use the options from `assets.json` (see [Asset Options](#asset-options)). If your own asset type doesn't have any options there, you can pass them in code to
-either of these instead.
-
 If an asset fails to load, the handle will point towards the default asset for that type instead (if there is one). For textures this is a checkered texture, and for fonts
-this is the default font. Once the file on disk is fixed, the handle will pick up the real asset.
+this is the default font. All other types act as if there was no asset. Once the file on disk is fixed, the handle will pick up the real asset.
 
 #### `AssetGroup`
 
@@ -344,7 +352,7 @@ The asset provider is registered for each supported asset type. It is responsibl
 
 It can also "cook" assets into files which published games can load without any processing (see [Published Games](#published-games)).
 
-When providing a custom asset you will need to implement an asset provider for your type.
+When providing a custom asset you will need to implement an asset provider for your type (see [Custom Assets](#custom-assets)).
 
 ### Background Loading
 
@@ -362,9 +370,7 @@ Usage:
 1. First load the assets you need, in this example we use an `AssetGroup` so that we can show a loading screen
 
 ```csharp
-var assets = engine.World.UniformProvider.GetUniform<AssetManager>();
-
-var level = new AssetGroup(assets);
+var level = new AssetGroup(engine.Assets);
 var mesh = level.Load<Mesh>("Assets/Models/house.glb");
 var texture = level.Load<GpuTexture>("Assets/Textures/house.png");
 ```
@@ -399,17 +405,17 @@ When running headless nothing is loaded in the background. This is to ensure eve
 Assets are reference counted. Every call to `Load` or `LoadAndWait` counts as a reference, even if the asset was already loaded by something else. An asset stays in memory until all of
 its references have been released.
 
-Entities and materials hold their own references to the meshes, materials and textures they use, so releasing yours will not remove anything that is still in the scene.
+Entities and materials hold their own references to the meshes, materials and textures they use, so releasing yours will not remove anything that is still in the scene. To show something else on an existing entity use `SetMesh` or `SetMaterial` on its `Renderable`. These will
+release the previous asset and hold on to the new one.
 
 The easiest way to manage this is to use an `AssetGroup` for everything that is needed at the same time:
 
 ```csharp
-var level = new AssetGroup(assets);
+var level = new AssetGroup(engine.Assets);
 var mesh = level.Load<Mesh>("Assets/Models/house.glb");
 
 // Assets created in code can be added as well, the group will release them from now on
-var materials = engine.World.UniformProvider.GetUniform<Assets<PbrMaterial>>();
-var material = level.Add(materials.Add(new PbrMaterial(engine, "house"u8, ...)));
+var material = level.Add(new PbrMaterial(engine, "house"u8, ...));
 
 // Once we leave the level
 level.Dispose();
@@ -417,14 +423,16 @@ level.Dispose();
 
 When switching between levels, load the new level before disposing the old one. Any assets used by both will stay loaded, instead of being read from disk again.
 
-If you are not using a group, call `RemoveReference` on the asset storage once for every time you loaded the asset. Assets which are never released will stay loaded until the game closes, this
+If you are not using a group, call `engine.Assets.Release` once for every time you loaded the asset. Assets which are never released will stay loaded until the game closes, this
 is fine for anything you always need. Both of these also work while an asset is still loading.
 
-Audio players, animation players and particle emitters do not hold references of their own. Make sure to keep the assets they use loaded for as long as they are around.
+Audio players, animation players and particle emitters do not hold references of their own. Their sounds, animations and textures are plain values, so that you can swap an animation or texture at any time
+without having to think about references. Make sure to keep the assets they use loaded for as long as they are around.
 
 ### Asset Options
 
-How a file should be loaded is set in `Assets/assets.json`. We keep this outside of code so that development builds and published games always load an asset in the same way. The file contains a list of rules for each
+How a file should be loaded is set in `Assets/assets.json`. This is the only place to set these options, they can not be passed in code. Published games contain assets which have already been processed with these options,
+so keeping them in one file ensures that development builds and published games always load an asset in the same way. The file contains a list of rules for each
 type of asset. Every rule that matches a file is applied in order, so later rules replace the options of earlier ones:
 
 ```json
@@ -464,29 +472,44 @@ And `meshes` (these are also used for the meshes within a scene):
 
 The names for the other types are `models` (with a skeleton), `animations`, `scenes`, `fonts` and `sounds`. These don't have any options of their own.
 
+Every type also supports `"cook": false`, which will publish the original file instead of a processed one (see [Published Games](#published-games)).
+
+The engine has its own `Nebula/assets.json` for the content it ships with.
+
+### Engine Content
+
+The shaders and default font of the engine live in `Nebula/Shaders` and `Nebula/Fonts`. These are copied to a `Nebula` folder in the output of every project using the engine, so your own shaders
+can include them:
+
+```slang
+#include "Nebula/Shaders/Assets/core.slang"
+```
+
+If you need the path to one of these files in code, use `EngineContent.GetPath`.
+
 ### Published Games
 
 Development builds read the source files and compile all shaders on every start. This is great when working on a game as any change is picked up straight away, but it's slow and means we would need to ship
 Assimp and the shader compiler. When publishing with NativeAOT we do all of this work ahead of time instead, and write the results to a `Content` folder next to the game:
 
 - **Shaders** are compiled into a single file
-- **Textures** are compressed to BC7 and include all of their mips
+- **Textures** are compressed to BC7 and include all of their mips. Development builds will show them uncompressed
 - **Models** are split into their meshes, skeletons and animations, which only need to be copied to the GPU
 - **Fonts** are stored in a binary format
-- **Sounds** which are not already compressed (`.wav` and `.flac`) are stored as [QOA](https://qoaformat.org). This takes a fifth of the size, but the result is not exact. They are decoded when loading, so there is no extra cost when playing them
+- **Sounds** which are not already compressed (`.wav` and `.flac`) are stored as [QOA](https://qoaformat.org). This takes a fifth of the size of 16 bit samples, but the result is not exact. They are decoded when loading, so there is no extra cost when playing them. If you can hear a difference, set `"cook": false` for the sound
 
 Everything is compressed with Zstandard, and the original files are not published. Any other files (such as `.mp3`) are copied to `Content/Assets` as they are. The paths in your code stay the same as in
 development builds and will always start with `Assets`. If you need to open a file without using an asset provider, use `AssetManager.GetFilePath` to find out where it is.
 
 To know which shaders are needed, publishing starts your game without a window, runs `IApp.Initialize` and closes it again. If nothing has changed since the last time this step is skipped, otherwise only the assets
-that have changed are cooked again. A change to the engine itself will cook everything.
+that have changed (or have different options) are cooked again. A change to the engine itself will cook everything.
 
 There are a few things to keep in mind:
 
 - Create all of your pipelines within `IApp.Initialize`. A shader which is only loaded later on will not be cooked, and the published game will throw an exception with its name.
 - All textures, models and fonts within `Assets` are cooked, even if nothing is using them. It's worth removing any you don't need.
-- Cooked assets can't be loaded with options from code, as this has already been decided. Set `"cook": false` for a file in `assets.json` to publish the original instead. Doing this for a model will also publish Assimp.
-- Set `CookAssets` to `false` within your project file to turn this off entirely.
+- Setting `"cook": false` for a file in `assets.json` publishes the original, which is then loaded the same way as in a development build. Doing this for a model will also publish Assimp.
+- Set `CookAssets` to `false` within your project file to turn this off entirely. The source files and the shader compiler are published instead.
 
 ### Custom Assets
 
@@ -510,6 +533,18 @@ public sealed class HeightmapData(float[] heights)
 
 public sealed class HeightmapProvider : AssetProvider<Heightmap, HeightmapData, HeightmapOptions>
 {
+    // What this type is called in assets.json
+    public override string Name => "heightmaps";
+
+    // Called for every option in assets.json, return false if it doesn't exist
+    public override bool TrySetOption(ref HeightmapOptions options, string name, JsonElement value)
+    {
+        if (name != "scale") return false;
+
+        options.Scale = value.GetSingle();
+        return true;
+    }
+
     // Runs on a background thread, do all of the expensive work here
     public override HeightmapData Read(AssetPath path, HeightmapOptions options)
     {
@@ -529,14 +564,14 @@ public sealed class HeightmapProvider : AssetProvider<Heightmap, HeightmapData, 
 }
 ```
 
-You can then add a storage for your asset and register the provider within your app:
+You can then register the provider within your app. This will also create the storage for your asset, so there is nothing else to set up:
 
 ```csharp
-public void ConfigureUniforms(NebulaUniformProvider uniformProvider)
+public void Initialize(NebulaEngine engine)
 {
-    // The storage has to exist before we register the provider
-    uniformProvider.Add(new Assets<Heightmap>());
-    uniformProvider.GetUniform<AssetManager>().RegisterAssetProvider(new HeightmapProvider());
+    engine.Assets.RegisterAssetProvider(new HeightmapProvider());
+
+    var heightmap = engine.Assets.Load<Heightmap>("Assets/Heightmaps/island.raw");
 }
 ```
 
@@ -545,8 +580,11 @@ There are a few things to keep in mind:
 - `Read` can run at the same time for multiple assets. It must not use the GPU or load other assets.
 - If the file can't be loaded, throw an exception within `Read`. Nebula will log this and mark the asset as failed.
 - If your asset needs other assets, load them within `Create` by using `Load`. Your asset will only be marked as loaded once these have loaded as well. Make sure to release them within `Destroy`, as every load counts as a reference.
-- To support options in `assets.json`, override `Name` and `TrySetOption`.
+- If your asset doesn't need any options, use `NoOptions` for `TOptions`. There is no need to override `TrySetOption` in this case, and `Name` is only needed for cooking.
+- To use another asset in place of one that failed to load, override `Fallback`.
 - To cook your asset, override `CookedExtensions`, `Cook` and `ReadCooked`. `Cook` writes the result of `Read` to a file when publishing, and `ReadCooked` is then used instead of `Read` in the published game.
+- If a file can contain multiple assets (such as the animations of a model), override `GetLabels` so that all of them are cooked.
+- If your file uses other files, override `AddDependencies`. Your asset will then be cooked again when any of these change.
 - If `TData` implements `IDisposable`, it will be disposed once Nebula is done with it. This data can be quite large, so it's worth using pooled or native memory over allocating a new array each time.
 
 ### Default Supported Assets
@@ -561,16 +599,14 @@ These assets are supported out of the box:
 - Scene (only the meshes of a model file)
 - Animation Clip
 
-Materials are created in code and added to `Assets<PbrMaterial>`.
-
-### Asset Storage
-
-- Assets/
-
+Materials are created in code and added with `engine.Assets.Add`.
 
 ### Hot Reloading
 
 The `AssetManager` watches the `Assets` folder, and reloads an asset when its file changes. Handles stay the same, so everything using the asset gets the new version. If the new file can't be loaded, we keep the previous version.
+Some programs write a file in several steps, so we wait until there have been no changes for 100 ms before loading it again.
+
+Changing `assets.json` will reload every asset that now has different options.
 
 Shaders are reloaded as well, including those of the engine. When a file changes we recreate every pipeline that uses it, even if it's only included by another shader. This is useful for shared files such as
 `core.slang`, where a single change can affect most of the engine. Compiling shaders is slow so this happens in the background, and we continue to draw with the previous pipelines until the new ones
@@ -584,14 +620,10 @@ There are a few cases where the new version isn't picked up straight away:
 - **Physics**: Bodies created from a mesh will keep their previous shape
 - **Audio**: Sounds which are already playing will continue to use the previous version
 
-By default this uses the files in the working directory. Two environment variables make it work on the source files instead, both can be set in `launchSettings.json`:
+By default this uses the files in the working directory. Two environment variables make it work on the source files instead, both can be set in `launchSettings.json` (relative to the output folder):
 
 - `NEBULA_ASSETS_PATH`: The project folder, which contains `Assets`.
 - `NEBULA_ENGINE_PATH`: The root of the Nebula repository, for the shaders of the engine itself.
-
-### TODO:
-
-- Asset Dependencies (e.g., Material -> Shader, Texture)
 
 
 ## Scene Format & Prefabs
