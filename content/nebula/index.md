@@ -324,16 +324,16 @@ These are the passes that make up a frame, in order. The labels are what you wil
 
 | Pass | Label | Description |
 |---|---|---|
-| Culling | `pass::dispatch` | A compute shader checks every instance against the view of the camera and each shadow cascade, and selects a level of detail |
-| Build Draws | `pass::build_draws` | Turns every group of visible instances into an indirect draw, see [Automatic Instancing](#automatic-instancing) |
-| Light Culling | `pass::light_culling` | Finds which lights reach each part of the view, see [Light Clusters](#light-clusters) |
-| Sun Shadows | `pass::shadow` | Draws depth from the direction of the sun, once for each cascade |
-| Light Shadows | `pass::light_shadow` | Draws depth from each spot light with shadows. These are culled in batches of 4, so there will be more culling and build draws passes in between |
-| Depth Pre Pass | `pass::pre` | Draws only the depth of the scene |
-| Color | `pass::color` | Draws the sky and the scene with all of its lighting, followed by transparent objects. Also outputs normals for use in effects |
-| Water | `pass::water` | Draws water and transparent objects, only when there is water in the scene |
-| Gizmos | `Nebula::Gizmos::Render` | Draws debug shapes on top of the scene |
-| Post Processing | | Runs the chain of effects. Particles are drawn part way through this |
+| Culling | `Nebula::Pass::Dispatch` | A compute shader checks every instance against the view of the camera and each shadow cascade, and selects a level of detail |
+| Build Draws | `Nebula::Pass::BuildDraws` | Turns every group of visible instances into an indirect draw, see [Automatic Instancing](#automatic-instancing) |
+| Light Culling | `Nebula::Pass::LightCulling` | Finds which lights reach each part of the view, see [Light Clusters](#light-clusters) |
+| Sun Shadows | `Nebula::Pass::Shadow` | Draws depth from the direction of the sun, once for each cascade |
+| Light Shadows | `Nebula::Pass::LightShadow` | Draws depth from each spot light with shadows. These are culled in batches of 4, so there will be more culling and build draws passes in between |
+| Depth Pre Pass | `Nebula::Pass::Pre` | Draws only the depth of the scene |
+| Color | `Nebula::Pass::Color` | Draws the sky and the scene with all of its lighting, followed by transparent objects. Also outputs normals for use in effects |
+| Water | `Nebula::Pass::Water` | Draws water and transparent objects, only when there is water in the scene |
+| Gizmos | `Nebula::Pass::Gizmos` | Draws debug shapes on top of the scene |
+| Post Processing | `Nebula::Pass::` and the name of the effect | Runs the chain of effects. Particles are drawn part way through this |
 
 A few of these deserve more of an explanation.
 
