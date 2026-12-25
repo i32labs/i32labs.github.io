@@ -45,14 +45,20 @@ The below table describes the technical limits of Nebula, you will most likely e
 |---|---|---|
 | Meshes | 16,384 | |
 | Mesh LODs | 65,536 | Four for each mesh when all meshes are used. A single mesh can use up to 8 |
-| Vertices | 128 MB | About 2.1 million static or 1.4 million skinned vertices |
+| Vertices | 128 MB | About 2.1 million static or 1.4 million skinned vertices. Positions are also stored separately in another 128 MB |
 | Indices | 128 MB | About 33.5 million indices |
 | Instances | 65,536 | All of them can be visible at once. Those that share a mesh and material are drawn together |
 | Skinned Instances | 1,024 | Up to 256 bones each |
 | Materials | 65,536 | |
-| Mesh Types | 128 | Each can have its own scene, depth and shadow pipeline |
+| Mesh Types | 32 | Each mesh type has 4 pipelines per pass (128 in total), one for each combination of cutout and double sided materials |
 | Lights | 1,024 | One is reserved for the sun. Pixels only check the lights that reach their part of the view, so many small lights are a lot cheaper than large ones |
-| Shadow Maps | 4 | All used by the sun, one for each cascade. Point and spot lights do not cast shadows yet |
+| Sun Shadow Cascades | 4 | 2048 x 2048 each |
+| Spot Light Shadows | 64 | At once, 16 by default (see `MaxLightShadows`). The spot lights which are largest on screen are used first. Point lights do not cast shadows yet |
+| Particles | 262,144 | Shared by all emitters. New particles are not emitted while this is full |
+| Particle Emitters | 1,024 | |
+| Physics Bodies | 65,536 | |
+| Assets | 65,536 | For each type of asset |
+| Buffer & Texture Descriptors | 65,535 | A single buffer or texture can use more than one of these |
 | Gizmos | 16,384 | Up to 2,048 of each type can be visible at once |
 
 
@@ -621,7 +627,7 @@ These core buffers are used throughout Nebula. A subset of these are passed to t
 
 ### Meshes
 
-Provides information necessary for the global vertices buffer to render a mesh (`VertexStride`, and `VertexByteOffset`). Also contains bounding information for compute based culling (`BoundingSphereCenter` and `BoundingSphereRadius`).
+Provides information necessary for the global vertices buffer to render a mesh (`VertexStride`, and `VertexByteOffset`), and where its positions start in the vertex positions buffer (`PositionOffset`). Also contains bounding information for compute based culling (`BoundingSphereCenter` and `BoundingSphereRadius`).
 
 Points towards one or more mesh lods for actual index data  for rendering the mesh as various levels of detail (via `LodCount` and `LodBaseIndex`).
 
@@ -657,9 +663,11 @@ The indices of the instances that are visible in the scene, written by the culli
 
 The same for shadows, with a block of `MaxInstances` for each level of detail in each cascade.
 
+Spot lights use the same buffer once the shadows of the sun have been drawn. We go through these in batches of 4 (one for each cascade), as having enough space for every light at once would take up a lot of memory. This also applies to the visible counts, the indirect shadow arguments and the indirect count.
+
 ### Materials
 
-PBR based material properties. 
+PBR based material properties. Textures and samplers are referenced by their descriptor index.
 
 ### Lights
 
@@ -673,9 +681,19 @@ Which lights reach each part of what the camera sees, written by the light culli
 
 Each cell has a bit for every light, so there is no limit to how many lights can overlap. In front of those is one more number with a bit for each group of 32 lights, so that pixels can skip the empty ones. The sun isn't part of this, as every pixel checks it.
 
+### Shadow Data
+
+Everything needed to look up shadows within a shader. This is a constant buffer which contains the view projection matrix of each cascade, along with up to 64 spot lights which currently have shadows.
+
+All spot lights share a single shadow map atlas (4096 x 4096 by default, see `LightShadowAtlasSize`). Each light gets a square within this based on how large it is on screen, between 128 x 128 and 1024 x 1024.
+
+### Scene
+
+Per frame data such as the camera matrices, camera position, time, ambient light and sky colors. This is a constant buffer that is bound as a CBV, instead of being passed via the root constant.
+
 ### Bone Matrices
 
-Bone transforms for skinning.
+Bone transforms for skinning. Each skinned instance has space for 256 matrices, with the instance pointing towards the first one.
 
 ### Draw Groups
 
