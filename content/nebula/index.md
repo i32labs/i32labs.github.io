@@ -289,6 +289,202 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID)
 }
 ```
 
+## Renderer
+
+Nebula uses a clustered forward renderer. Every surface is drawn and lit in a single pass, with a depth pre pass in front of it so that we only light the pixels which end up on screen. We went with this over a deferred
+renderer as it works well with MSAA, allows for materials that need their own shading (such as water), and does not need a large set of textures to store every surface property.
+
+The `SceneRenderer` brings all of this together. Create one within `IApp.Initialize`, add at least one [effect](#post-processing), and call its `LateUpdate`, `Render` and `Resize` methods from the matching ones in your app.
+
+### Bindless
+
+In a more traditional renderer you would bind the textures, material and mesh before each draw. This means the CPU has to be involved in every single draw, and that objects can only be drawn together when they
+share everything. In Nebula nothing is bound per object. All of the data is already on the GPU, and shaders follow a chain of indices to find what they need:
+
+1. The draw provides an id, which is used to look up the instance in the visible instances (see [Draw Ids](#draw-ids))
+2. The **Instance** contains the transform, and points to a mesh, material and optional bone matrices
+3. The **Mesh** contains where its vertices start in the global vertex buffer. The vertex shader reads these itself, there is no input layout
+4. The **Material** contains its properties, along with the descriptor index of each texture and sampler
+
+This means objects with completely different meshes and textures can be part of the same `DrawIndexedInstancedIndirectMulti` call. We only need to switch when the pipeline changes.
+
+Because of this, every shader can share a single root signature:
+
+| Register | Contents |
+|---|---|
+| `b0` | 128 byte root constant, this is mostly the descriptor indices of the global buffers |
+| `b1` | A single number that each indirect command can set for itself |
+| `b2` and up | Constant buffers. For the scene these are the camera, shadow data and lights |
+
+See [Descriptor Heaps & Descriptor Handles](#descriptor-heaps--descriptor-handles) for how to use this in your own shaders, and [Global Buffers](#global-buffers) for what each buffer contains.
+
+### Passes
+
+These are the passes that make up a frame, in order. The labels are what you will find in the debug view, or in a tool such as RenderDoc or PIX.
+
+| Pass | Label | Description |
+|---|---|---|
+| Culling | `pass::dispatch` | A compute shader checks every instance against the view of the camera and each shadow cascade, and selects a level of detail |
+| Build Draws | `pass::build_draws` | Turns every group of visible instances into an indirect draw, see [Automatic Instancing](#automatic-instancing) |
+| Light Culling | `pass::light_culling` | Finds which lights reach each part of the view, see [Light Clusters](#light-clusters) |
+| Sun Shadows | `pass::shadow` | Draws depth from the direction of the sun, once for each cascade |
+| Light Shadows | `pass::light_shadow` | Draws depth from each spot light with shadows. These are culled in batches of 4, so there will be more culling and build draws passes in between |
+| Depth Pre Pass | `pass::pre` | Draws only the depth of the scene |
+| Color | `pass::color` | Draws the sky and the scene with all of its lighting, followed by transparent objects. Also outputs normals for use in effects |
+| Water | `pass::water` | Draws water and transparent objects, only when there is water in the scene |
+| Gizmos | `Nebula::Gizmos::Render` | Draws debug shapes on top of the scene |
+| Post Processing | | Runs the chain of effects. Particles are drawn part way through this |
+
+A few of these deserve more of an explanation.
+
+#### Depth Pre Pass
+
+Lighting a pixel is by far the most expensive part of drawing it, so we don't want to do this for something that is then covered by another object. The pre pass uses a much smaller shader that for most meshes only reads positions (these have
+[their own buffer](#vertex-positions)), and leaves us with the depth of the closest surface for every pixel. The color pass can then skip everything behind it.
+
+Materials with a cutout are the exception, as we have to read their texture to know which parts are there. This also only happens in the pre pass. The color pass draws a cutout pixel only when its depth is exactly the
+same. When MSAA is enabled the pre pass also decides how many samples are covered, which gives leaves and fences smooth edges.
+
+Depth is reversed, so 1 is at the near plane and 0 is far away. Floating point numbers are most precise close to 0, and perspective moves almost all of the precision towards the near plane. Reversing it makes these two
+cancel each other out, so there is much less z-fighting in the distance. Keep this in mind when writing your own effects, a larger depth is closer to the camera. Shadow maps are not reversed.
+
+#### Transparent Objects
+
+Blending only gives the correct result from back to front, which doesn't work with instances that are grouped by mesh and material. Because of this transparent objects are not culled or grouped on the GPU, they are instead
+sorted on the CPU and each is a draw of its own. This makes them a lot more expensive than opaque objects. If a texture is either fully visible or not there at all, use a cutout material instead.
+
+Double sided transparent objects are drawn twice, first the back faces and then the front. The back of an object is always behind its front, so there's no need to sort its triangles.
+
+#### Water
+
+Water changes with the depth of what is below it, so it needs to read the depth of the scene while being drawn. When there is water in the scene we finish the color pass first and resolve the depth, and draw the water in a pass
+of its own. Transparent objects move to this pass as well, so that they are still blended with the water behind them. Scenes without any water skip this entirely.
+
+### Mesh Types & Pipelines
+
+Pipelines are managed by the `RenderPipelineRegistry`, available as `Pipelines` on the `SceneRenderer`. Each pipeline is registered for a combination of:
+
+- **Pass**: `Scene`, `Pre`, `Shadow`, `LightShadow`, `Water` or `Transparent`
+- **Mesh Type**: Which kind of vertices the mesh has
+- **Material Variant**: If the material is a cutout, double sided, both or neither
+
+The built-in mesh types register the following:
+
+| Mesh Type | Scene | Pre | Shadow & Light Shadow | Transparent | Water |
+|---|---|---|---|---|---|
+| Static | 4 variants | 4 variants | 4 variants | Front & back | Yes |
+| Skinned | 4 variants | 4 variants | 4 variants | Front & back | - |
+| Billboard | Yes | - | - | - | - |
+
+When we talk about a mesh type we really only care about what its vertices look like. The `VertexLayoutRegistry` keeps a mapping between a number and a vertex layout, so meshes only have to store the number. This is why
+types are defined as an enum with an underlying type of `uint`, the generics are only needed when registering and not while rendering. It also allows the GPU to work with them, as the pipeline of an instance is just another number.
+
+We only create new variants for something the hardware needs to know upfront, such as which faces to cull. Everything else is a flag on the material which the shader checks. Fewer pipelines means fewer state changes and less to compile.
+
+To render your own type of mesh, register its layout and a pipeline for each pass it should be part of. This has to happen before any meshes of this type are loaded:
+
+```csharp
+public enum MyMeshType : uint
+{
+    // 0 to 2 are used by the built-in types
+    Terrain = 3,
+}
+
+// ...
+
+var layouts = engine.World.UniformProvider.GetUniform<VertexLayoutRegistry>();
+layouts.Register<TerrainVertex, MyMeshType>(MyMeshType.Terrain);
+
+_sceneRenderer.Pipelines.RegisterPipeline(RenderPassType.Pre, MyMeshType.Terrain, new TerrainDepthPipeline(engine, logger));
+_sceneRenderer.Pipelines.RegisterPipeline(RenderPassType.Scene, MyMeshType.Terrain, new TerrainPipeline(engine, logger));
+```
+
+Materials will use the pipeline without a variant if there isn't one registered for theirs. There can be up to 32 mesh types. To load your type from model files as well,
+pass an `IVertexProcessor` when registering the layout.
+
+### Post Processing
+
+The scene is drawn to an HDR texture (`RGBA16Float` by default) with 4x MSAA, and is never shown directly. A chain of effects is responsible for turning this into the final image, so you will always need at least one. This is generally
+`HDREffect`, which maps the scene to the range of colors a display can show.
+
+Every effect has a name and named inputs. By default an input uses the texture with the same name, and can be mapped to the output of another effect instead:
+
+```csharp
+_sceneRenderer.PostProcessing
+    // Reads SceneColor by default
+    .AddEffect<BloomEffect, BloomEffect.Inputs, BloomEffect.BloomParams>(
+        new BloomEffect(graphicsContext, logger, engine.RenderFormat, size))
+    // Reads the output of the effect above
+    .AddEffect<HDREffect, HDREffect.Inputs, HDREffect.HDRParams>(
+        new HDREffect(graphicsContext, logger, engine.SurfaceFormat, size),
+        static mapper => mapper.Input(HDREffect.Inputs.SceneColor, "Bloom"));
+```
+
+The renderer provides `SceneColor`, `SceneDepth`, `SceneNormal` and `SSAORot` (random rotations for ambient occlusion). None of these are multisampled.
+
+These effects are included, listed in the order they should be added:
+
+| Effect | Description |
+|---|---|
+| `SSAOEffect` | Screen space ambient occlusion, finds corners and creases using the depth and normals of the scene |
+| `BilateralFilterEffect` | A blur that keeps edges. This removes the noise from ambient occlusion |
+| `SSAOCombineEffect` | Darkens the scene with the ambient occlusion |
+| `FogEffect` | Fades the scene into a color with distance |
+| `BloomEffect` | Makes bright areas glow. This has to come before `HDREffect`, as there is nothing brighter than white afterwards |
+| `HDREffect` | Maps the scene to colors that a display can show |
+| `RetroEffect` | An alternative to `HDREffect` with a retro look |
+
+Particles are drawn in the middle of this chain. They don't write any depth or normals, so ambient occlusion and fog would treat them as if they were the surface behind them. To avoid this we draw them on top of the output of the last effect that
+works on surfaces (ambient occlusion and fog), and let the remaining effects such as bloom apply to them. If you write your own effect that uses depth or normals, return `true` for `IsForSurfaces`.
+
+## Shadows
+
+### Sun Shadows
+
+The sun reaches everything in the scene, so a single shadow map would either run out of detail up close or not reach very far. Instead we use cascaded shadow maps (CSM). What the camera sees is split by distance into 4
+cascades, each with a 2048 x 2048 shadow map of its own. The closest cascade covers a small area in a lot of detail, while the last one covers most of the view.
+
+The first directional light is used as the sun, and is the only one with shadows. With the default `ShadowDistance` of 200 the cascades end at roughly 9, 24, 61 and 200 units from the camera. Lowering this distance will give you more detailed shadows, as the same
+shadow maps have to cover less.
+
+There are a few things we do to keep shadows stable, as they would otherwise flicker with every movement of the camera:
+
+- Each cascade covers a sphere around its part of the view. A sphere is the same size from every direction, so turning the camera does not change the scale of the shadow map
+- Cascades only move by whole texels, so an edge of a shadow always falls on the same texels
+- The shadow map is rotated around the direction of the sun. With a low sun horizontal edges would otherwise line up with the rows of the shadow map, which shows up as steps along the shadow
+
+Objects between the sun and a cascade still need to cast a shadow into it, no matter how far away they are. For this reason we don't cull anything towards the sun, and clamp the depth of anything outside the shadow map instead of clipping it.
+
+Close to the edge of a cascade we blend into the next one to hide the change in detail. Set `ShowShadowCascades` on the `SceneRenderer` to color each cascade, this makes it a lot easier to see what is going on.
+
+### Light Shadows
+
+Spot lights cast shadows when `CastsShadows` is set on their `LightComponent`. Point lights don't support shadows yet, as they would need to be drawn in all directions.
+
+Every light with shadows means drawing part of the scene again, so we limit how many there are at once (16 by default, see `MaxLightShadows`). Each frame we pick the lights which are the largest on screen, and give these the most detail. All of them share a single
+texture (see [Shadow Data](#shadow-data) for the sizes). If they don't all fit, the largest get smaller first.
+
+If a light is important to your game but often small on screen, increase its `ShadowPriority`. A value of 2 will treat the light as if it was twice as large. When there are more lights than we can draw shadows for, the shadows of the least important ones fade
+out, so that they don't suddenly disappear when another light takes their place.
+
+### Filtering & Bias
+
+A shadow map only contains one depth per texel, so reading it directly gives hard and blocky edges. Both types of shadows use percentage-closer filtering (PCF), where we compare against several texels and average the result:
+
+- **Sun**: Up to 64 texels around the position. We check half of these first and stop if none of them are in shadow, which is the case for most of the screen
+- **Lights**: A weighted 5 x 5 area, using 9 samples with hardware filtering
+
+A surface can also end up in its own shadow, as a texel covers an area while only storing a single depth (shadow acne). The usual fix is to move the surface towards the light by a fixed bias, but this leads to a gap between an object and its shadow (peter panning). For the sun
+we instead work out how the depth changes along the surface, and compare each texel to where the surface would be at that texel. This leaves a tiny bias of 0.005 units, with a little extra for the texels further away from the center. Spot lights move the position along the normal of the surface, by more for larger texels and steeper angles.
+
+### What Casts Shadows
+
+- Opaque and cutout objects cast shadows, using the texture of the material for the latter
+- Transparent objects, water, billboards and particles do not
+- Every instance has a `CastsShadows` flag (see `GpuInstanceFlags`), which is on by default
+- Shadows are drawn with the same level of detail that the camera uses, otherwise objects would cast shadows on themselves
+
+
 ## Assets
 
 ### Classes & Types
