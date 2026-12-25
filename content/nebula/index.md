@@ -327,15 +327,16 @@ There are two ways to load an asset:
 - **Load**: Returns a handle straight away, and loads the asset in the background. In most cases this is what you want.
 - **LoadAndWait**: Waits until the asset has loaded. This can easily take longer than a frame, so it should only be used during startup.
 
-Both use the options from `assets.json` (see [Asset Options](#asset-options)). If your own asset type doesn't have any options there, you can pass them in code by using
-`Load` with options, or `LoadWithOptions` to wait.
+Both use the options from `assets.json` (see [Asset Options](#asset-options)). If your own asset type doesn't have any options there, you can pass them in code to
+either of these instead.
 
 If an asset fails to load, the handle will point towards the default asset for that type instead (if there is one). For textures this is a checkered texture, and for fonts
 this is the default font. Once the file on disk is fixed, the handle will pick up the real asset.
 
 #### `AssetGroup`
 
-A collection of handles that you want to wait for together, such as everything within a level. This is mostly useful for loading screens.
+A collection of handles that belong together, such as everything within a level. Use this to find out when all of them have loaded (for a loading screen), and to release them
+all at once when they are no longer needed (see [Releasing Assets](#releasing-assets)).
 
 #### `AssetProvider<TAsset, TData, TOptions>`
 
@@ -391,9 +392,35 @@ The loading screen is entirely optional. Handles can be used before their asset 
 This does not apply when you need the asset itself. For example: `AudioManager.Play`, `InstantiateScene` or creating a `PhysicsShape` from a mesh all require the asset to have loaded,
 so you'll need to check for this first.
 
-Assets stay loaded until you call `RemoveReference` on their storage and nothing else is using them. This can also be called while an asset is still loading.
-
 When running headless nothing is loaded in the background. This is to ensure every run gives the same result.
+
+### Releasing Assets
+
+Assets are reference counted. Every call to `Load` or `LoadAndWait` counts as a reference, even if the asset was already loaded by something else. An asset stays in memory until all of
+its references have been released.
+
+Entities and materials hold their own references to the meshes, materials and textures they use, so releasing yours will not remove anything that is still in the scene.
+
+The easiest way to manage this is to use an `AssetGroup` for everything that is needed at the same time:
+
+```csharp
+var level = new AssetGroup(assets);
+var mesh = level.Load<Mesh>("Assets/Models/house.glb");
+
+// Assets created in code can be added as well, the group will release them from now on
+var materials = engine.World.UniformProvider.GetUniform<Assets<PbrMaterial>>();
+var material = level.Add(materials.Add(new PbrMaterial(engine, "house"u8, ...)));
+
+// Once we leave the level
+level.Dispose();
+```
+
+When switching between levels, load the new level before disposing the old one. Any assets used by both will stay loaded, instead of being read from disk again.
+
+If you are not using a group, call `RemoveReference` on the asset storage once for every time you loaded the asset. Assets which are never released will stay loaded until the game closes, this
+is fine for anything you always need. Both of these also work while an asset is still loading.
+
+Audio players, animation players and particle emitters do not hold references of their own. Make sure to keep the assets they use loaded for as long as they are around.
 
 ### Asset Options
 
@@ -508,7 +535,7 @@ You can then add a storage for your asset and register the provider within your 
 public void ConfigureUniforms(NebulaUniformProvider uniformProvider)
 {
     // The storage has to exist before we register the provider
-    uniformProvider.Add(new Assets<Heightmap>(uniformProvider));
+    uniformProvider.Add(new Assets<Heightmap>());
     uniformProvider.GetUniform<AssetManager>().RegisterAssetProvider(new HeightmapProvider());
 }
 ```
@@ -517,7 +544,7 @@ There are a few things to keep in mind:
 
 - `Read` can run at the same time for multiple assets. It must not use the GPU or load other assets.
 - If the file can't be loaded, throw an exception within `Read`. Nebula will log this and mark the asset as failed.
-- If your asset needs other assets, load them within `Create` by using `Load`. Your asset will only be marked as loaded once these have loaded as well.
+- If your asset needs other assets, load them within `Create` by using `Load`. Your asset will only be marked as loaded once these have loaded as well. Make sure to release them within `Destroy`, as every load counts as a reference.
 - To support options in `assets.json`, override `Name` and `TrySetOption`.
 - To cook your asset, override `CookedExtensions`, `Cook` and `ReadCooked`. `Cook` writes the result of `Read` to a file when publishing, and `ReadCooked` is then used instead of `Read` in the published game.
 - If `TData` implements `IDisposable`, it will be disposed once Nebula is done with it. This data can be quite large, so it's worth using pooled or native memory over allocating a new array each time.
@@ -545,13 +572,19 @@ Materials are created in code and added to `Assets<PbrMaterial>`.
 
 The `AssetManager` watches the `Assets` folder, and reloads an asset when its file changes. Handles stay the same, so everything using the asset gets the new version. If the new file can't be loaded, we keep the previous version.
 
+Shaders are reloaded as well, including those of the engine. When a file changes we recreate every pipeline that uses it, even if it's only included by another shader. This is useful for shared files such as
+`core.slang`, where a single change can affect most of the engine. Compiling shaders is slow so this happens in the background, and we continue to draw with the previous pipelines until the new ones
+are ready. If a shader has an error it will be in the log, and the previous pipeline is used until you fix it.
+
+None of this applies to published games, as they don't include the source files.
+
 There are a few cases where the new version isn't picked up straight away:
 
 - **Skinned Models**: Only characters created after the reload will use the new model
 - **Physics**: Bodies created from a mesh will keep their previous shape
 - **Audio**: Sounds which are already playing will continue to use the previous version
 
-By default this is the folder in the working directory. Two environment variables make it work on the source files instead, both can be set in `launchSettings.json`:
+By default this uses the files in the working directory. Two environment variables make it work on the source files instead, both can be set in `launchSettings.json`:
 
 - `NEBULA_ASSETS_PATH`: The project folder, which contains `Assets`.
 - `NEBULA_ENGINE_PATH`: The root of the Nebula repository, for the shaders of the engine itself.
