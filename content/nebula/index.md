@@ -291,10 +291,18 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID)
 
 The assets storage is a generic collection that contains all assets for a specific asset type `T`.
 Assets are ref counted and accessed via a `Handle<T>`. We also support the concept of a default asset for
-cases where an asset cannot be found, is still loading or is invalid.
+cases where an asset cannot be found or is invalid.
 
 Assets can be added, removed and queried from the storage. Although if loading from disk, assets should be loaded
 via the `AssetManager`
+
+It's important to note that a handle does not guarantee the asset is there, as it may still be loading. Use `TryGet` whenever you need the asset itself, this will return
+false until the asset has loaded. If you need to know why, `GetState` will return one of the following:
+
+- **None**: The handle does not point to anything, or the asset has been removed
+- **Loading**: The asset is not there yet, but will be later under the same handle
+- **Loaded**: The asset is ready to use
+- **Failed**: The asset could not be loaded, the reason will be in the log
 
 #### `Handle<T>`
 
@@ -303,12 +311,24 @@ we use handles. Handles also allow us to dynamically replace the asset backing t
 
 #### `AssetManager`
 
-The AssetManager is responsible for loading assets from disk. If provided with the same uri+type it will
+The AssetManager is responsible for loading assets from disk. If provided with the same path+type+options it will
 return the same `Handle<T>` ensuring resources are only loaded once.
 
 Internally the asset manager will add the asset to an appropriate asset storage via `Assets<T>`.
 
-#### `AssetProvider<TAsset, TOptions>`
+There are two ways to load an asset:
+
+- **Load**: Returns a handle straight away, and loads the asset in the background. In most cases this is what you want.
+- **LoadWithOptions**: Waits until the asset has loaded. This can easily take longer than a frame, so it should only be used during startup.
+
+If an asset fails to load, the handle will point towards the default asset for that type instead (if there is one). For textures this is a checkered texture, and for fonts
+this is the default font. Once the file on disk is fixed, the handle will pick up the real asset.
+
+#### `AssetGroup`
+
+A collection of handles that you want to wait for together, such as everything within a level. This is mostly useful for loading screens.
+
+#### `AssetProvider<TAsset, TData, TOptions>`
 
 The asset provider is registered for each supported asset type. It is responsible for the actual loading of the asset.
 
@@ -316,6 +336,114 @@ Assets are currently processed every time they are loaded. "Cooking" them into f
 
 When providing a custom asset you will need to implement an asset provider for your type.
 
+### Background Loading
+
+Loading an asset can take a long time, decoding a large image or processing a mesh takes far longer than we have in a single frame. To avoid the game freezing, we split loading
+into two steps:
+
+1. **Read**: Runs on one of a few background threads. The file is read and all of the expensive work is done here, such as decoding images or generating LODs.
+2. **Create**: Runs on the main thread at the start of a frame. This takes the result of the first step and creates the actual asset, which generally means uploading it to the GPU.
+
+We only spend a small amount of time per frame on the second step (2ms by default, see `AssetManager.MaxTimePerFrame`). At least one asset is always created per frame, so
+a single very large texture can still take longer than this.
+
+Usage:
+
+1. First load the assets you need, in this example we use an `AssetGroup` so that we can show a loading screen
+
+```csharp
+var assets = engine.World.UniformProvider.GetUniform<AssetManager>();
+
+var level = new AssetGroup(assets);
+var mesh = level.Load<Mesh, MeshOptions>("Assets/Models/house.glb", new MeshOptions { MeshType = (uint)MeshType.Static });
+var texture = level.Load<GpuTexture, TextureOptions>("Assets/Textures/house.png", new TextureOptions());
+```
+
+2. Next use the handles to setup your scene. There is no need to wait for anything here
+
+3. In your update loop you can check how far along we are
+
+```csharp
+if (!level.IsFinished)
+{
+    // From 0 to 1, based on the number of assets
+    ShowLoadingScreen(level.Progress);
+}
+```
+
+The loading screen is entirely optional. Handles can be used before their asset has loaded, and Nebula will deal with this for you:
+
+- **Entities** are drawn once their mesh and all the textures of their material have loaded
+- **Skinned Models** are drawn once they have loaded, this is also when their animation starts
+- **Audio Players** will start their sound from the beginning once it has loaded
+- **Particle Emitters** will start once their texture has loaded
+- **UI** will leave out images, and use the default font for any text
+
+This does not apply when you need the asset itself. For example: `AudioManager.Play`, `InstantiateScene` or creating a `PhysicsShape` from a mesh all require the asset to have loaded,
+so you'll need to check for this first.
+
+Assets stay loaded until you call `RemoveReference` on their storage and nothing else is using them. This can also be called while an asset is still loading.
+
+When running headless nothing is loaded in the background. This is to ensure every run gives the same result.
+
+### Custom Assets
+
+To support your own asset type, inherit from `AssetProvider<TAsset, TData, TOptions>` and implement the two steps from above. `TData` is whatever you need to pass from one step to the other.
+
+In this example we load a simple heightmap, `Heightmap` is our own class which implements `IAsset`.
+
+```csharp
+public record struct HeightmapOptions
+{
+    public float Scale = 1f;
+
+    public HeightmapOptions()
+    { }
+}
+
+public sealed class HeightmapData(float[] heights)
+{
+    public float[] Heights { get; } = heights;
+}
+
+public sealed class HeightmapProvider : AssetProvider<Heightmap, HeightmapData, HeightmapOptions>
+{
+    // Runs on a background thread, do all of the expensive work here
+    public override HeightmapData Read(AssetPath path, HeightmapOptions options)
+    {
+        var bytes = File.ReadAllBytes(path.GetFullPath());
+        var heights = new float[bytes.Length];
+
+        for (var i = 0; i < bytes.Length; i++)
+        {
+            heights[i] = bytes[i] / 255f * options.Scale;
+        }
+
+        return new HeightmapData(heights);
+    }
+
+    // Runs on the main thread, keep this as quick as possible
+    public override Heightmap Create(HeightmapData data) => new(data.Heights);
+}
+```
+
+You can then add a storage for your asset and register the provider within your app:
+
+```csharp
+public void ConfigureUniforms(NebulaUniformProvider uniformProvider)
+{
+    // The storage has to exist before we register the provider
+    uniformProvider.Add(new Assets<Heightmap>(uniformProvider));
+    uniformProvider.GetUniform<AssetManager>().RegisterAssetProvider(new HeightmapProvider());
+}
+```
+
+There are a few things to keep in mind:
+
+- `Read` can run at the same time for multiple assets. It must not use the GPU or load other assets.
+- If the file can't be loaded, throw an exception within `Read`. Nebula will log this and mark the asset as failed.
+- If your asset needs other assets, load them within `Create` by using `Load`. Your asset will only be marked as loaded once these have loaded as well.
+- If `TData` implements `IDisposable`, it will be disposed once Nebula is done with it. This data can be quite large, so it's worth using pooled or native memory over allocating a new array each time.
 
 ### Default Supported Assets
 
@@ -325,10 +453,11 @@ These assets are supported out of the box:
 - Texture
 - Audio
 - Mesh
+- Skinned Model
 - Scene (only the meshes of a model file)
 - Animation Clip
 
-Materials are created in code and added to `Assets<PbrMaterial>`. Skinned models are loaded with `SkinnedModels`.
+Materials are created in code and added to `Assets<PbrMaterial>`.
 
 ### Asset Storage
 
@@ -337,7 +466,13 @@ Materials are created in code and added to `Assets<PbrMaterial>`. Skinned models
 
 ### Hot Reloading
 
-The `AssetManager` watches the `Assets` folder, and reloads an asset when its file changes. Handles stay the same, so everything using the asset gets the new version.
+The `AssetManager` watches the `Assets` folder, and reloads an asset when its file changes. Handles stay the same, so everything using the asset gets the new version. If the new file can't be loaded, we keep the previous version.
+
+There are a few cases where the new version isn't picked up straight away:
+
+- **Skinned Models**: Only characters created after the reload will use the new model
+- **Physics**: Bodies created from a mesh will keep their previous shape
+- **Audio**: Requires a restart, as the audio engine holds onto the data it has already loaded
 
 By default this is the folder in the working directory. Two environment variables make it work on the source files instead, both can be set in `launchSettings.json`:
 
