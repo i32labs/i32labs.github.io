@@ -422,6 +422,9 @@ type of asset. Every rule that matches a file is applied in order, so later rule
 |---|---|---|
 | `srgb` | `true` | If the image contains colors. Set this to `false` for normal maps, roughness and any other values. |
 | `mips` | `1` | The number of mip levels, including the image itself. Use `"all"` to go down to a single pixel. Without mips, textures will flicker in the distance. |
+| `compress` | `true` | If the texture should be compressed to BC7 in published games. This uses a quarter of the memory, but the result is not exact. |
+
+Textures are only compressed when their width and height are a multiple of 4, and at least one of them is 64 or more. Set `compress` to `false` for any textures where every pixel needs to be exact.
 
 And `meshes` (these are also used for the meshes within a scene):
 
@@ -440,7 +443,7 @@ Development builds read the source files and compile all shaders on every start.
 Assimp and the shader compiler. When publishing with NativeAOT we do all of this work ahead of time instead, and write the results to a `Content` folder next to the game:
 
 - **Shaders** are compiled into a single file
-- **Textures** include all of their mips
+- **Textures** are compressed to BC7 and include all of their mips
 - **Models** are split into their meshes, skeletons and animations, which only need to be copied to the GPU
 - **Fonts** are stored in a binary format
 
