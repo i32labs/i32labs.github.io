@@ -325,7 +325,10 @@ Internally the asset manager will add the asset to an appropriate asset storage 
 There are two ways to load an asset:
 
 - **Load**: Returns a handle straight away, and loads the asset in the background. In most cases this is what you want.
-- **LoadWithOptions**: Waits until the asset has loaded. This can easily take longer than a frame, so it should only be used during startup.
+- **LoadAndWait**: Waits until the asset has loaded. This can easily take longer than a frame, so it should only be used during startup.
+
+Both use the options from `assets.json` (see [Asset Options](#asset-options)). If your own asset type doesn't have any options there, you can pass them in code by using
+`Load` with options, or `LoadWithOptions` to wait.
 
 If an asset fails to load, the handle will point towards the default asset for that type instead (if there is one). For textures this is a checkered texture, and for fonts
 this is the default font. Once the file on disk is fixed, the handle will pick up the real asset.
@@ -338,7 +341,7 @@ A collection of handles that you want to wait for together, such as everything w
 
 The asset provider is registered for each supported asset type. It is responsible for the actual loading of the asset.
 
-Assets are currently processed every time they are loaded. "Cooking" them into files which Nebula can load without any processing is planned.
+It can also "cook" assets into files which published games can load without any processing (see [Published Games](#published-games)).
 
 When providing a custom asset you will need to implement an asset provider for your type.
 
@@ -361,8 +364,8 @@ Usage:
 var assets = engine.World.UniformProvider.GetUniform<AssetManager>();
 
 var level = new AssetGroup(assets);
-var mesh = level.Load<Mesh, MeshOptions>("Assets/Models/house.glb", new MeshOptions { MeshType = (uint)MeshType.Static });
-var texture = level.Load<GpuTexture, TextureOptions>("Assets/Textures/house.png", new TextureOptions());
+var mesh = level.Load<Mesh>("Assets/Models/house.glb");
+var texture = level.Load<GpuTexture>("Assets/Textures/house.png");
 ```
 
 2. Next use the handles to setup your scene. There is no need to wait for anything here
@@ -391,6 +394,68 @@ so you'll need to check for this first.
 Assets stay loaded until you call `RemoveReference` on their storage and nothing else is using them. This can also be called while an asset is still loading.
 
 When running headless nothing is loaded in the background. This is to ensure every run gives the same result.
+
+### Asset Options
+
+How a file should be loaded is set in `Assets/assets.json`. We keep this outside of code so that development builds and published games always load an asset in the same way. The file contains a list of rules for each
+type of asset. Every rule that matches a file is applied in order, so later rules replace the options of earlier ones:
+
+```json
+{
+  "textures": [
+    { "files": "Textures/*", "mips": "all" },
+
+    // Directions, not colors
+    { "files": "*_normal.png", "srgb": false }
+  ],
+  "meshes": [
+    { "files": "Models/house.glb", "physics": true }
+  ]
+}
+```
+
+`files` is the path within `Assets`, where `*` matches any characters (including folders).
+
+`textures` have the following options:
+
+| Option | Default | Description |
+|---|---|---|
+| `srgb` | `true` | If the image contains colors. Set this to `false` for normal maps, roughness and any other values. |
+| `mips` | `1` | The number of mip levels, including the image itself. Use `"all"` to go down to a single pixel. Without mips, textures will flicker in the distance. |
+
+And `meshes` (these are also used for the meshes within a scene):
+
+| Option | Default | Description |
+|---|---|---|
+| `type` | `"Static"` | The type of vertices, using the name from the enum they were registered with. |
+| `physics` | `false` | If a `PhysicsShape` should be created which follows the triangles of the mesh. |
+| `lods` | `4` | The maximum number of levels of detail. |
+| `optimize` | `true` | If the triangles should be sorted so that they are faster to draw. |
+
+The names for the other types are `models` (with a skeleton), `animations`, `scenes` and `fonts`. These don't have any options of their own.
+
+### Published Games
+
+Development builds read the source files and compile all shaders on every start. This is great when working on a game as any change is picked up straight away, but it's slow and means we would need to ship
+Assimp and the shader compiler. When publishing with NativeAOT we do all of this work ahead of time instead, and write the results to a `Content` folder next to the game:
+
+- **Shaders** are compiled into a single file
+- **Textures** include all of their mips
+- **Models** are split into their meshes, skeletons and animations, which only need to be copied to the GPU
+- **Fonts** are stored in a binary format
+
+Everything is compressed with Zstandard, and the original files are not published. Any other files (such as sounds) are copied to `Content/Assets` as they are. The paths in your code stay the same as in
+development builds and will always start with `Assets`. If you need to open a file without using an asset provider, use `AssetManager.GetFilePath` to find out where it is.
+
+To know which shaders are needed, publishing starts your game without a window, runs `IApp.Initialize` and closes it again. If nothing has changed since the last time this step is skipped, otherwise only the assets
+that have changed are cooked again. A change to the engine itself will cook everything.
+
+There are a few things to keep in mind:
+
+- Create all of your pipelines within `IApp.Initialize`. A shader which is only loaded later on will not be cooked, and the published game will throw an exception with its name.
+- All textures, models and fonts within `Assets` are cooked, even if nothing is using them. It's worth removing any you don't need.
+- Cooked assets can't be loaded with options from code, as this has already been decided. Set `"cook": false` for a file in `assets.json` to publish the original instead. Doing this for a model will also publish Assimp.
+- Set `CookAssets` to `false` within your project file to turn this off entirely.
 
 ### Custom Assets
 
@@ -449,6 +514,8 @@ There are a few things to keep in mind:
 - `Read` can run at the same time for multiple assets. It must not use the GPU or load other assets.
 - If the file can't be loaded, throw an exception within `Read`. Nebula will log this and mark the asset as failed.
 - If your asset needs other assets, load them within `Create` by using `Load`. Your asset will only be marked as loaded once these have loaded as well.
+- To support options in `assets.json`, override `Name` and `TrySetOption`.
+- To cook your asset, override `CookedExtensions`, `Cook` and `ReadCooked`. `Cook` writes the result of `Read` to a file when publishing, and `ReadCooked` is then used instead of `Read` in the published game.
 - If `TData` implements `IDisposable`, it will be disposed once Nebula is done with it. This data can be quite large, so it's worth using pooled or native memory over allocating a new array each time.
 
 ### Default Supported Assets
