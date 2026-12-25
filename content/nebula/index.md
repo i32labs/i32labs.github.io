@@ -69,225 +69,13 @@ The below table describes the technical limits of Nebula, you will most likely e
 
 ## Design Goals
 
-Nebula is designed as a modern bindless gpu driven rendering engine. What does this mean?
-
-All scene resources are stored in persistent large buffers on the GPU. This includes things like meshes, lods, materials, instances etc. Resources interact and depend on each other via indices into the global buffers. Notably Nebula uses a global vertex and index buffers for all meshes (inspired by ID tech and other modern renderers). This allows the GPU to access all vertex data without the need of cpu side commands.
-
-Scenes are culled on the GPU using a compute shader, draw calls are setup in draw indirect buffers by a second one. The CPU does not issue individual draw calls, but instead grouped calls based on batched passes using MultiDrawIndirect. All render pass data is sent to the GPU via a root constant (indices pointing towards the srv descriptors of the buffers).
-
-We aim to keep pipeline counts low, and only use a single global root signature for all shaders. This follows a similar approach to Frostbite and Cyberpunk 2077. By default we allocate 128 byte for a dynamic push / root constant, and provide CBV access to shaders that may need it (such as camera position data).
-
-### Automatic Instancing
-
-Objects that look the same are drawn with a single instanced draw. There is nothing to set up for this: add entities with a `Renderable` as usual, and the engine finds out which of them can be drawn together.
-
-Objects end up in the same draw if they share all of these:
-
-- **Mesh**: The same `Handle<Mesh>`. Each level of detail is a draw of its own.
-- **Material**: The same `Handle<PbrMaterial>`. Two materials with the same values still count as different ones.
-- **Pipeline**: Follows from the type of the mesh (such as static or skinned) and the kind of material, so it's always the same if the other two are.
-
-Skinned objects are drawn together as well, even if each plays another animation. Transparent objects are not, as they have to be drawn in order from back to front.
-
-This matters most for the depth and shadow passes, where the number of draws is the limit rather than the pixels. To get the most out of it, create a material once and use its handle for many objects, instead of creating one for each object. Objects that share nothing still work, each is then a draw of its own.
-
-If you write a vertex shader, don't use `SV_InstanceID` to find the instance. In Direct3D it starts at 0 for every draw and ignores the first instance, see [Draw Ids](#draw-ids) for what to use instead.
-
-### Levels of Detail
-
-Objects that are small on screen are drawn with fewer triangles. This is automatic as well:
-
-- **Built-in shapes**: Spheres, capsules and cylinders get levels with half as many segments each.
-- **Imported models**: Static and skinned models are simplified while loading, up to 4 levels by default (`LodCount` for static models). Skinned models also keep what they need to bend at their joints.
-
-A simpler level is used once it is less than about half a pixel away from the full mesh, so the switch should not be visible. The size on screen, field of view and resolution are all taken into account. Shadows use the same level as the camera, otherwise objects would cast shadows on themselves.
-
-Use `DetailScale` on the `SceneRenderer` to trade quality for speed. Lower values than 1 switch to simpler levels earlier, and `float.PositiveInfinity` always draws the full mesh.
-
-### Multithreading
-
-Work that is done for each object is spread over up to 8 threads: updating transforms and visibility, preparing the instances for the GPU, and sampling animations. Entities with a parent (`ChildOf`) are still updated on a single thread, as is everything a game does in its own update.
-
-Games can use the same for their own systems with `RunParallel`, which splits the entities of a query over the threads and returns once all of them are done. The work is a struct that implements `IComponentJob`, with the components as spans:
-
-```csharp
-using Nebula.Threading;
-
-public struct MoveJob : IComponentJob<Transform3D, Velocity>
-{
-    public required float DeltaTime;
-
-    public readonly void Execute(int first, Span<Transform3D> transforms, Span<Velocity> velocities)
-    {
-        for (var i = 0; i < transforms.Length; i++)
-        {
-            transforms[i].Translation += velocities[i].Value * DeltaTime;
-        }
-    }
-}
-
-// ...
-
-var query = world.CreateQuery()
-    .With<Transform3D>()
-    .With<Velocity>()
-    .Build();
-
-var job = new MoveJob { DeltaTime = deltaTime };
-query.RunParallel<MoveJob, Transform3D, Velocity>(ref job);
-```
-
-A few things to look out for:
-
-- `Execute` is called from multiple threads at once, all with the same job. Only change the components you are given, and use `Interlocked` for anything that is shared, such as a total.
-- Don't create or delete entities, and don't add or remove components.
-- `first` is the index of the first of these entities within the query, for example to write results to an array.
-- Queries with up to 1,024 entities run on the calling thread, as waking up others would take longer. Set `batchSize` to something lower if each entity is a lot of work, animations use 4.
-
-Work that isn't about entities can use `JobPool.Run` with an `IRangeJob`. Neither allocates, so both can be used in every frame.
-
-### Descriptor Heaps & Descriptor Handles
-
-CPU only staging descriptor heaps are not used, resources are allocated directly to GPU visible heaps, and indexed within the shader. This does not apply to RTV and DSVs.
-
-It's important that we don't free these resources while the GPU is using them, otherwise we will encounter undefined behavior. It's also especially important that we don't mess up what type of index we point towards. Disposing a resource only releases it once the GPU has finished with it.
-
-Whenever a buffer or texture is created in Nebula, one or more descriptors are assigned to the resource based on its usage. These descriptors are stored in a universal GPU visible descriptor heap - and are cleaned up when safe. Samplers have a heap of their own.
-
-You can obtain the internal index to a resource descriptor by calling the `GetDescriptorIndex(DescriptorType type)` method on the resource. 
-
-Depending on the value of `DescriptorType` it will retrieve the following:
-
-- **Constant**: CBV
-- **ShaderRead**: SRV
-- **ShaderWrite**: UAV
-
-If the resource has not been setup with the appropriate usages, an exception will be thrown. An exception will also be thrown if attempting to access `Constant` on textures.
-
-It's important to note that this index is only valid as long as the resource is alive, descriptor indices are reused as needed.
-
-Resources are accessed within GPU shaders via descriptor handles. Nebula provides two different types of descriptor handles depending on your goals.
-
-###  `DescriptorHandle<T>`
-
-DescriptorHandle's are a one-to-one match with slangs DescriptorHandle. They provide type safety both in c# and slang itself, with the expense of double memory usage (2 uints vs 1 uint). In most cases you should be fine to use this, and the extra type safety is a massive benefit.
-
-If you are short for space (e.g. a push/root constant), then Nebula provides `LiteDescriptorHandle<T>`.
-
-Usage:
-
-1. First define the descriptor in a struct (in this example we are creating a push constant)
-
-```csharp
-[StructLayout(LayoutKind.Sequential, Pack = 4)]
-private struct ComputeConstants
-{
-    public DescriptorHandle<GpuBuffer> IndirectArgsBufferIndex;
-    public DescriptorHandle<GpuBuffer> IndirectCountBufferIndex;
-}
-```
-
-2. Next grab the descriptor indices from your resources you wish to access in the shader
-
-```csharp
-var computeConstants = new ComputeConstants
-{
-    IndirectArgsBufferIndex = indirectArgsBuffer.GetDescriptorIndex(DescriptorType.ShaderWrite),
-    IndirectCountBufferIndex = indirectCountBuffer.GetDescriptorIndex(DescriptorType.ShaderWrite),
-};
-pass.SetConstant(ref computeConstants);
-```
-
-3. In your shader you can access as following
-
-```slang
-#include "Nebula/Shaders/Assets/core.slang"
-
-struct ComputeConstants
-{
-    DescriptorHandle<RWStructuredBuffer<IndirectCommand>> indirectArgsBuffer;
-    DescriptorHandle<RWStructuredBuffer<uint>> indirectCountBuffer;
-};
-
-uniform ConstantBuffer<ComputeConstants> constant : CONSTANT_DATA;
-
-[shader("compute")]
-[numthreads(1, 1, 1)]
-void main(uint3 dispatchThreadID : SV_DispatchThreadID)
-{
-    constant.indirectArgsBuffer[0].mdiConstant = 0;
-    constant.indirectArgsBuffer[0].drawArgs.indexCount = 3;
-    constant.indirectArgsBuffer[0].drawArgs.instanceCount = 1;
-    constant.indirectArgsBuffer[0].drawArgs.firstIndex = 0;
-    constant.indirectArgsBuffer[0].drawArgs.baseVertex = 0;
-    constant.indirectArgsBuffer[0].drawArgs.firstInstance = 0;
-
-    constant.indirectCountBuffer[0] = 1;
-}
-```
-
-###  `LiteDescriptorHandle<T>`
-
-A LiteDescriptorHandle is simply a wrapper around a single uint32 value. Within your shader code you'll specify uint within structs and use `.view<T>` to access the underlying resource. No type checking is done!
-
-Usage:
-
-1. First define the descriptor in a struct (in this example we are creating a push constant)
-
-```csharp
-[StructLayout(LayoutKind.Sequential, Pack = 4)]
-private struct ComputeConstants
-{
-    public LiteDescriptorHandle<GpuBuffer> IndirectArgsBufferIndex;
-    public LiteDescriptorHandle<GpuBuffer> IndirectCountBufferIndex;
-}
-```
-
-2. Next grab the descriptor indices from your resources you wish to access in the shader
-
-```csharp
-// Implicit conversion from DescriptorHandle to LiteDescriptorHandle
-// C# type validation still available
-var computeConstants = new ComputeConstants
-{
-    IndirectArgsBufferIndex = indirectArgsBuffer.GetDescriptorIndex(DescriptorType.ShaderWrite),
-    IndirectCountBufferIndex = indirectCountBuffer.GetDescriptorIndex(DescriptorType.ShaderWrite),
-};
-pass.SetConstant(ref computeConstants);
-```
-
-3. In your shader you can access as following
-
-```slang
-#include "Nebula/Shaders/Assets/core.slang"
-
-struct ComputeConstants
-{
-    // Note how these are raw uints
-    uint indirectArgsBufferIndex;
-    uint indirectCountBufferIndex;
-};
-
-uniform ConstantBuffer<ComputeConstants> constant : CONSTANT_DATA;
-
-[shader("compute")]
-[numthreads(1, 1, 1)]
-void main(uint3 dispatchThreadID : SV_DispatchThreadID)
-{
-    // Note the usage of .view<T>()
-    RWStructuredBuffer<IndirectCommand> indirectArgs = constant.indirectArgsBufferIndex.view<RWStructuredBuffer<IndirectCommand>>();
-    RWStructuredBuffer<uint> indirectCount = constant.indirectCountBufferIndex.view<RWStructuredBuffer<uint>>();
-
-    indirectArgs[0].mdiConstant = 0;
-    indirectArgs[0].drawArgs.indexCount = 3;
-    indirectArgs[0].drawArgs.instanceCount = 1;
-    indirectArgs[0].drawArgs.firstIndex = 0;
-    indirectArgs[0].drawArgs.baseVertex = 0;
-    indirectArgs[0].drawArgs.firstInstance = 0;
-
-    indirectCount[0] = 1;
-}
-```
+Nebula is designed as a modern bindless GPU driven rendering engine. These are the ideas behind most of the decisions we make:
+
+- **GPU driven**: Everything in the scene is stored in large persistent buffers on the GPU. The GPU decides what is visible and sets up its own draw calls, the CPU only sends what has changed. See [Renderer](#renderer)
+- **Bindless**: Resources point towards each other via indices, instead of being bound before each draw. See [Bindless](#bindless)
+- **Few pipelines**: Pipeline counts are kept low, and all shaders share a single root signature. See [Mesh Types & Pipelines](#mesh-types--pipelines)
+- **Fast by default**: Instancing, levels of detail and culling happen automatically, there's nothing to set up for them in your game
+- **No garbage**: The engine should not allocate any managed memory while running a frame, as this leads to pauses from the garbage collector. We try to keep allocations low everywhere else as well
 
 ## Renderer
 
@@ -306,9 +94,10 @@ share everything. In Nebula nothing is bound per object. All of the data is alre
 3. The **Mesh** contains where its vertices start in the global vertex buffer. The vertex shader reads these itself, there is no input layout
 4. The **Material** contains its properties, along with the descriptor index of each texture and sampler
 
-This means objects with completely different meshes and textures can be part of the same `DrawIndexedInstancedIndirectMulti` call. We only need to switch when the pipeline changes.
+All meshes share a global vertex and index buffer (inspired by id Tech and other modern renderers). This means objects with completely different meshes and textures can be part of the same `DrawIndexedInstancedIndirectMulti` call. The CPU issues
+one of these for each pipeline in a pass, instead of one draw for each object.
 
-Because of this, every shader can share a single root signature:
+Because of this, every shader can also share a single root signature. This follows a similar approach to Frostbite and Cyberpunk 2077:
 
 | Register | Contents |
 |---|---|
@@ -359,6 +148,33 @@ Double sided transparent objects are drawn twice, first the back faces and then 
 
 Water changes with the depth of what is below it, so it needs to read the depth of the scene while being drawn. When there is water in the scene we finish the color pass first and resolve the depth, and draw the water in a pass
 of its own. Transparent objects move to this pass as well, so that they are still blended with the water behind them. Scenes without any water skip this entirely.
+
+### Automatic Instancing
+
+Objects that look the same are drawn with a single instanced draw. There is nothing to set up for this: add entities with a `Renderable` as usual, and the engine finds out which of them can be drawn together.
+
+Objects end up in the same draw if they share all of these:
+
+- **Mesh**: The same `Handle<Mesh>`. Each level of detail is a draw of its own.
+- **Material**: The same `Handle<PbrMaterial>`. Two materials with the same values still count as different ones.
+- **Pipeline**: Follows from the type of the mesh (such as static or skinned) and the kind of material, so it's always the same if the other two are.
+
+Skinned objects are drawn together as well, even if each plays another animation. Transparent objects are not, as they have to be drawn in order from back to front.
+
+This matters most for the depth and shadow passes, where the number of draws is the limit rather than the pixels. To get the most out of it, create a material once and use its handle for many objects, instead of creating one for each object. Objects that share nothing still work, each is then a draw of its own.
+
+If you write a vertex shader, don't use `SV_InstanceID` to find the instance. In Direct3D it starts at 0 for every draw and ignores the first instance, see [Draw Ids](#draw-ids) for what to use instead.
+
+### Levels of Detail
+
+Objects that are small on screen are drawn with fewer triangles. This is automatic as well:
+
+- **Built-in shapes**: Spheres, capsules and cylinders get levels with half as many segments each.
+- **Imported models**: Static and skinned models are simplified while loading, up to 4 levels by default (`LodCount` for static models). Skinned models also keep what they need to bend at their joints.
+
+A simpler level is used once it is less than about half a pixel away from the full mesh, so the switch should not be visible. The size on screen, field of view and resolution are all taken into account. Shadows [use the same level](#what-casts-shadows) as the camera.
+
+Use `DetailScale` on the `SceneRenderer` to trade quality for speed. Lower values than 1 switch to simpler levels earlier, and `float.PositiveInfinity` always draws the full mesh.
 
 ### Mesh Types & Pipelines
 
@@ -437,6 +253,149 @@ These effects are included, listed in the order they should be added:
 Particles are drawn in the middle of this chain. They don't write any depth or normals, so ambient occlusion and fog would treat them as if they were the surface behind them. To avoid this we draw them on top of the output of the last effect that
 works on surfaces (ambient occlusion and fog), and let the remaining effects such as bloom apply to them. If you write your own effect that uses depth or normals, return `true` for `IsForSurfaces`.
 
+### Descriptor Heaps & Descriptor Handles
+
+CPU only staging descriptor heaps are not used, resources are allocated directly to GPU visible heaps, and indexed within the shader. This does not apply to RTV and DSVs.
+
+It's important that we don't free these resources while the GPU is using them, otherwise we will encounter undefined behavior. It's also especially important that we don't mess up what type of index we point towards. Disposing a resource only releases it once the GPU has finished with it.
+
+Whenever a buffer or texture is created in Nebula, one or more descriptors are assigned to the resource based on its usage. These descriptors are stored in a universal GPU visible descriptor heap - and are cleaned up when safe. Samplers have a heap of their own.
+
+You can obtain the internal index to a resource descriptor by calling the `GetDescriptorIndex(DescriptorType type)` method on the resource. 
+
+Depending on the value of `DescriptorType` it will retrieve the following:
+
+- **Constant**: CBV
+- **ShaderRead**: SRV
+- **ShaderWrite**: UAV
+
+If the resource has not been setup with the appropriate usages, an exception will be thrown. An exception will also be thrown if attempting to access `Constant` on textures.
+
+It's important to note that this index is only valid as long as the resource is alive, descriptor indices are reused as needed.
+
+Resources are accessed within GPU shaders via descriptor handles. Nebula provides two different types of descriptor handles depending on your goals.
+
+#### `DescriptorHandle<T>`
+
+DescriptorHandle's are a one-to-one match with slangs DescriptorHandle. They provide type safety both in c# and slang itself, with the expense of double memory usage (2 uints vs 1 uint). In most cases you should be fine to use this, and the extra type safety is a massive benefit.
+
+If you are short for space (e.g. a push/root constant), then Nebula provides `LiteDescriptorHandle<T>`.
+
+Usage:
+
+1. First define the descriptor in a struct (in this example we are creating a push constant)
+
+```csharp
+[StructLayout(LayoutKind.Sequential, Pack = 4)]
+private struct ComputeConstants
+{
+    public DescriptorHandle<GpuBuffer> IndirectArgsBufferIndex;
+    public DescriptorHandle<GpuBuffer> IndirectCountBufferIndex;
+}
+```
+
+2. Next grab the descriptor indices from your resources you wish to access in the shader
+
+```csharp
+var computeConstants = new ComputeConstants
+{
+    IndirectArgsBufferIndex = indirectArgsBuffer.GetDescriptorIndex(DescriptorType.ShaderWrite),
+    IndirectCountBufferIndex = indirectCountBuffer.GetDescriptorIndex(DescriptorType.ShaderWrite),
+};
+pass.SetConstant(ref computeConstants);
+```
+
+3. In your shader you can access as following
+
+```slang
+#include "Nebula/Shaders/Assets/core.slang"
+
+struct ComputeConstants
+{
+    DescriptorHandle<RWStructuredBuffer<IndirectCommand>> indirectArgsBuffer;
+    DescriptorHandle<RWStructuredBuffer<uint>> indirectCountBuffer;
+};
+
+uniform ConstantBuffer<ComputeConstants> constant : CONSTANT_DATA;
+
+[shader("compute")]
+[numthreads(1, 1, 1)]
+void main(uint3 dispatchThreadID : SV_DispatchThreadID)
+{
+    constant.indirectArgsBuffer[0].mdiConstant = 0;
+    constant.indirectArgsBuffer[0].drawArgs.indexCount = 3;
+    constant.indirectArgsBuffer[0].drawArgs.instanceCount = 1;
+    constant.indirectArgsBuffer[0].drawArgs.firstIndex = 0;
+    constant.indirectArgsBuffer[0].drawArgs.baseVertex = 0;
+    constant.indirectArgsBuffer[0].drawArgs.firstInstance = 0;
+
+    constant.indirectCountBuffer[0] = 1;
+}
+```
+
+#### `LiteDescriptorHandle<T>`
+
+A LiteDescriptorHandle is simply a wrapper around a single uint32 value. Within your shader code you'll specify uint within structs and use `.view<T>` to access the underlying resource. No type checking is done!
+
+Usage:
+
+1. First define the descriptor in a struct (in this example we are creating a push constant)
+
+```csharp
+[StructLayout(LayoutKind.Sequential, Pack = 4)]
+private struct ComputeConstants
+{
+    public LiteDescriptorHandle<GpuBuffer> IndirectArgsBufferIndex;
+    public LiteDescriptorHandle<GpuBuffer> IndirectCountBufferIndex;
+}
+```
+
+2. Next grab the descriptor indices from your resources you wish to access in the shader
+
+```csharp
+// Implicit conversion from DescriptorHandle to LiteDescriptorHandle
+// C# type validation still available
+var computeConstants = new ComputeConstants
+{
+    IndirectArgsBufferIndex = indirectArgsBuffer.GetDescriptorIndex(DescriptorType.ShaderWrite),
+    IndirectCountBufferIndex = indirectCountBuffer.GetDescriptorIndex(DescriptorType.ShaderWrite),
+};
+pass.SetConstant(ref computeConstants);
+```
+
+3. In your shader you can access as following
+
+```slang
+#include "Nebula/Shaders/Assets/core.slang"
+
+struct ComputeConstants
+{
+    // Note how these are raw uints
+    uint indirectArgsBufferIndex;
+    uint indirectCountBufferIndex;
+};
+
+uniform ConstantBuffer<ComputeConstants> constant : CONSTANT_DATA;
+
+[shader("compute")]
+[numthreads(1, 1, 1)]
+void main(uint3 dispatchThreadID : SV_DispatchThreadID)
+{
+    // Note the usage of .view<T>()
+    RWStructuredBuffer<IndirectCommand> indirectArgs = constant.indirectArgsBufferIndex.view<RWStructuredBuffer<IndirectCommand>>();
+    RWStructuredBuffer<uint> indirectCount = constant.indirectCountBufferIndex.view<RWStructuredBuffer<uint>>();
+
+    indirectArgs[0].mdiConstant = 0;
+    indirectArgs[0].drawArgs.indexCount = 3;
+    indirectArgs[0].drawArgs.instanceCount = 1;
+    indirectArgs[0].drawArgs.firstIndex = 0;
+    indirectArgs[0].drawArgs.baseVertex = 0;
+    indirectArgs[0].drawArgs.firstInstance = 0;
+
+    indirectCount[0] = 1;
+}
+```
+
 ## Shadows
 
 ### Sun Shadows
@@ -484,6 +443,154 @@ we instead work out how the depth changes along the surface, and compare each te
 - Every instance has a `CastsShadows` flag (see `GpuInstanceFlags`), which is on by default
 - Shadows are drawn with the same level of detail that the camera uses, otherwise objects would cast shadows on themselves
 
+## Global Buffers
+
+These core buffers are used throughout Nebula. A subset of these are passed to the graphics shader via a root constant.
+
+### Meshes
+
+Provides information necessary for the global vertices buffer to render a mesh (`VertexStride`, and `VertexByteOffset`), and where its positions start in the vertex positions buffer (`PositionOffset`). Also contains bounding information for compute based culling (`BoundingSphereCenter` and `BoundingSphereRadius`).
+
+Points towards one or more mesh lods for actual index data  for rendering the mesh as various levels of detail (via `LodCount` and `LodBaseIndex`).
+
+### MeshLODs
+
+Provides information necessary for interpretation of the global index buffer (`IndexElementOffset` and `IndexElementCount`).
+
+Also contains `ScreenSizeThreshold` used to determine when the LOD should be active, see [Levels of Detail](#levels-of-detail).
+
+### Vertices
+
+Global byte buffer containing all vertices of varying strides. 
+
+### Vertex Positions
+
+Global Vector4 buffer containing position data for all vertices. Used during depth pre-pass and shadow mapping to reduce memory bandwidth within the shaders.
+
+### Indices
+
+Global `uint` buffer containing all indices.
+
+### Instances
+
+Every instance in the scene will have an item in this buffer. This determines where a mesh should be rendered alongside the material, optional skinning transforms, flags, the render pipeline and the draw group.
+
+The render pipeline can override the pbr material if needed (in that case, just set it to 0).
+
+### Visible Scene Instances
+
+The indices of the instances that are visible in the scene, written by the culling compute shader. There is a block of `MaxInstances` for each level of detail. Within those, each draw group has a range that is large enough for all of its instances.
+
+### Visible Shadow Instances
+
+The same for shadows, with a block of `MaxInstances` for each level of detail in each cascade.
+
+Spot lights use the same buffer once the shadows of the sun have been drawn. We go through these in batches of 4 (one for each cascade), as having enough space for every light at once would take up a lot of memory. This also applies to the visible counts, the indirect shadow arguments and the indirect count.
+
+### Materials
+
+PBR based material properties. Textures and samplers are referenced by their descriptor index.
+
+### Lights
+
+All lights within the scene, the first one is always the sun. This is a constant buffer, as reading several lights for each pixel is a lot faster from one. This also limits how many lights there can be, as a constant buffer can be 64 KB at most.
+
+The `Range` of a point or spot light is where it ends. It fades out towards that, and is at about half brightness at a quarter of it.
+
+### Light Clusters
+
+Which lights reach each part of what the camera sees, written by the light culling compute shader (clustered forward rendering). The view is split into 16 x 9 x 24 cells, which get deeper with the distance to the camera.
+
+Each cell has a bit for every light, so there is no limit to how many lights can overlap. In front of those is one more number with a bit for each group of 32 lights, so that pixels can skip the empty ones. The sun isn't part of this, as every pixel checks it.
+
+### Shadow Data
+
+Everything needed to look up shadows within a shader. This is a constant buffer which contains the view projection matrix of each cascade, along with up to 64 spot lights which currently have shadows.
+
+All spot lights share a single shadow map atlas (4096 x 4096 by default, see `LightShadowAtlasSize`). Each light gets a square within this based on how large it is on screen, between 128 x 128 and 1024 x 1024.
+
+### Scene
+
+Per frame data such as the camera matrices, camera position, time, ambient light and sky colors. This is a constant buffer that is bound as a CBV, instead of being passed via the root constant.
+
+### Bone Matrices
+
+Bone transforms for skinning. Each skinned instance has space for 256 matrices, with the instance pointing towards the first one.
+
+### Draw Groups
+
+The instances that are drawn together, see [Automatic Instancing](#automatic-instancing). Each has a pipeline, a mesh, how many instances there are, and where its range starts within the visible instances. This is calculated on the CPU, and only uploaded when it changes.
+
+### Visible Counts
+
+How many instances of each draw group are visible, for each level of detail in the scene and in each shadow cascade. The culling compute shader counts these, and the one that builds the draws turns each that isn't 0 into a draw.
+
+### Indirect Scene Arguments
+
+The draw arguments for the scene, written by the compute shader that builds the draws. There is room for `MaxInstances` draws, shared by all pipelines.
+
+### Indirect Shadow Arguments
+
+The draw arguments for shadows, with a block of `MaxInstances` for each cascade.
+
+### Draw Offsets
+
+Where the draws of each pipeline start within the indirect arguments. This is calculated on the CPU from how many instances each pipeline has, so there is always enough room, even if each instance is a draw of its own.
+
+### Indirect Count
+
+A global indirect count buffer for all passes to write to. 
+The first 8 counts are reserved for specialized passes.
+
+The next block of `MaxPipelines` is reserved for the draws of the scene.
+
+Afterwards there is a block of `MaxPipelines` for each shadow cascade.
+
+### Draw Ids
+
+Counts up from 0, with a number for each of the visible scene instances. It is bound as a per instance vertex buffer, which unlike `SV_InstanceID` starts at the first instance of the draw. The vertex shader uses it to look up its instance in the visible instances.
+
+## Multithreading
+
+Work that is done for each object is spread over up to 8 threads: updating transforms and visibility, preparing the instances for the GPU, and sampling animations. Entities with a parent (`ChildOf`) are still updated on a single thread, as is everything a game does in its own update.
+
+Games can use the same for their own systems with `RunParallel`, which splits the entities of a query over the threads and returns once all of them are done. The work is a struct that implements `IComponentJob`, with the components as spans:
+
+```csharp
+using Nebula.Threading;
+
+public struct MoveJob : IComponentJob<Transform3D, Velocity>
+{
+    public required float DeltaTime;
+
+    public readonly void Execute(int first, Span<Transform3D> transforms, Span<Velocity> velocities)
+    {
+        for (var i = 0; i < transforms.Length; i++)
+        {
+            transforms[i].Translation += velocities[i].Value * DeltaTime;
+        }
+    }
+}
+
+// ...
+
+var query = world.CreateQuery()
+    .With<Transform3D>()
+    .With<Velocity>()
+    .Build();
+
+var job = new MoveJob { DeltaTime = deltaTime };
+query.RunParallel<MoveJob, Transform3D, Velocity>(ref job);
+```
+
+A few things to look out for:
+
+- `Execute` is called from multiple threads at once, all with the same job. Only change the components you are given, and use `Interlocked` for anything that is shared, such as a total.
+- Don't create or delete entities, and don't add or remove components.
+- `first` is the index of the first of these entities within the query, for example to write results to an array.
+- Queries with up to 1,024 entities run on the calling thread, as waking up others would take longer. Set `batchSize` to something lower if each entity is a lot of work, animations use 4.
+
+Work that isn't about entities can use `JobPool.Run` with an `IRangeJob`. Neither allocates, so both can be used in every frame.
 
 ## Assets
 
@@ -952,110 +1059,3 @@ This section describes the in development scene format (and prefab format)
 }
 
 ```
-
-## Global Buffers
-
-These core buffers are used throughout Nebula. A subset of these are passed to the graphics shader via a root constant.
-
-### Meshes
-
-Provides information necessary for the global vertices buffer to render a mesh (`VertexStride`, and `VertexByteOffset`), and where its positions start in the vertex positions buffer (`PositionOffset`). Also contains bounding information for compute based culling (`BoundingSphereCenter` and `BoundingSphereRadius`).
-
-Points towards one or more mesh lods for actual index data  for rendering the mesh as various levels of detail (via `LodCount` and `LodBaseIndex`).
-
-### MeshLODs
-
-Provides information necessary for interpretation of the global index buffer (`IndexElementOffset` and `IndexElementCount`).
-
-Also contains `ScreenSizeThreshold` used to determine when the LOD should be active, see [Levels of Detail](#levels-of-detail).
-
-### Vertices
-
-Global byte buffer containing all vertices of varying strides. 
-
-### Vertex Positions
-
-Global Vector4 buffer containing position data for all vertices. Used during depth pre-pass and shadow mapping to reduce memory bandwidth within the shaders.
-
-### Indices
-
-Global `uint` buffer containing all indices.
-
-### Instances
-
-Every instance in the scene will have an item in this buffer. This determines where a mesh should be rendered alongside the material, optional skinning transforms, flags, the render pipeline and the draw group.
-
-The render pipeline can override the pbr material if needed (in that case, just set it to 0).
-
-### Visible Scene Instances
-
-The indices of the instances that are visible in the scene, written by the culling compute shader. There is a block of `MaxInstances` for each level of detail. Within those, each draw group has a range that is large enough for all of its instances.
-
-### Visible Shadow Instances
-
-The same for shadows, with a block of `MaxInstances` for each level of detail in each cascade.
-
-Spot lights use the same buffer once the shadows of the sun have been drawn. We go through these in batches of 4 (one for each cascade), as having enough space for every light at once would take up a lot of memory. This also applies to the visible counts, the indirect shadow arguments and the indirect count.
-
-### Materials
-
-PBR based material properties. Textures and samplers are referenced by their descriptor index.
-
-### Lights
-
-All lights within the scene, the first one is always the sun. This is a constant buffer, as reading several lights for each pixel is a lot faster from one. This also limits how many lights there can be, as a constant buffer can be 64 KB at most.
-
-The `Range` of a point or spot light is where it ends. It fades out towards that, and is at about half brightness at a quarter of it.
-
-### Light Clusters
-
-Which lights reach each part of what the camera sees, written by the light culling compute shader (clustered forward rendering). The view is split into 16 x 9 x 24 cells, which get deeper with the distance to the camera.
-
-Each cell has a bit for every light, so there is no limit to how many lights can overlap. In front of those is one more number with a bit for each group of 32 lights, so that pixels can skip the empty ones. The sun isn't part of this, as every pixel checks it.
-
-### Shadow Data
-
-Everything needed to look up shadows within a shader. This is a constant buffer which contains the view projection matrix of each cascade, along with up to 64 spot lights which currently have shadows.
-
-All spot lights share a single shadow map atlas (4096 x 4096 by default, see `LightShadowAtlasSize`). Each light gets a square within this based on how large it is on screen, between 128 x 128 and 1024 x 1024.
-
-### Scene
-
-Per frame data such as the camera matrices, camera position, time, ambient light and sky colors. This is a constant buffer that is bound as a CBV, instead of being passed via the root constant.
-
-### Bone Matrices
-
-Bone transforms for skinning. Each skinned instance has space for 256 matrices, with the instance pointing towards the first one.
-
-### Draw Groups
-
-The instances that are drawn together, see [Automatic Instancing](#automatic-instancing). Each has a pipeline, a mesh, how many instances there are, and where its range starts within the visible instances. This is calculated on the CPU, and only uploaded when it changes.
-
-### Visible Counts
-
-How many instances of each draw group are visible, for each level of detail in the scene and in each shadow cascade. The culling compute shader counts these, and the one that builds the draws turns each that isn't 0 into a draw.
-
-### Indirect Scene Arguments
-
-The draw arguments for the scene, written by the compute shader that builds the draws. There is room for `MaxInstances` draws, shared by all pipelines.
-
-### Indirect Shadow Arguments
-
-The draw arguments for shadows, with a block of `MaxInstances` for each cascade.
-
-### Draw Offsets
-
-Where the draws of each pipeline start within the indirect arguments. This is calculated on the CPU from how many instances each pipeline has, so there is always enough room, even if each instance is a draw of its own.
-
-### Indirect Count
-
-A global indirect count buffer for all passes to write to. 
-The first 8 counts are reserved for specialized passes.
-
-The next block of `MaxPipelines` is reserved for the draws of the scene.
-
-Afterwards there is a block of `MaxPipelines` for each shadow cascade.
-
-### Draw Ids
-
-Counts up from 0, with a number for each of the visible scene instances. It is bound as a per instance vertex buffer, which unlike `SV_InstanceID` starts at the first instance of the draw. The vertex shader uses it to look up its instance in the visible instances.
