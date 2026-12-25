@@ -12,12 +12,12 @@ Nebula is a D3D12 based GPU driven renderer using modern bindless techniques.
 
 ## Minimum Requirements
 
-Nebula makes use of dynamic resources, D3D12 Feature Level 12_1 and Shader Model 6.6. This places hard minimum system requirements on the engine.
+Nebula makes use of dynamic resources, D3D12 Feature Level 12_0 and Shader Model 6.6. This places hard minimum system requirements on the engine.
 The recommended requirements bring in support for Enhanced Barriers. These are not currently used, but may become minimum requirements in the future.
 
 | GPU | Minimum | Recommended |
 |---|---|---|
-| AMD | GCN5 | RDNA1 |
+| AMD | GCN4 | RDNA1 |
 | Nvidia | Maxwell2 | Maxwell2 |
 | Intel | Gen11 | Xe-HPG |
 | Qualcomm | X1 | X1 |
