@@ -435,7 +435,7 @@ And `meshes` (these are also used for the meshes within a scene):
 | `lods` | `4` | The maximum number of levels of detail. |
 | `optimize` | `true` | If the triangles should be sorted so that they are faster to draw. |
 
-The names for the other types are `models` (with a skeleton), `animations`, `scenes` and `fonts`. These don't have any options of their own.
+The names for the other types are `models` (with a skeleton), `animations`, `scenes`, `fonts` and `sounds`. These don't have any options of their own.
 
 ### Published Games
 
@@ -446,8 +446,9 @@ Assimp and the shader compiler. When publishing with NativeAOT we do all of this
 - **Textures** are compressed to BC7 and include all of their mips
 - **Models** are split into their meshes, skeletons and animations, which only need to be copied to the GPU
 - **Fonts** are stored in a binary format
+- **Sounds** which are not already compressed (`.wav` and `.flac`) are stored as [QOA](https://qoaformat.org). This takes a fifth of the size, but the result is not exact. They are decoded when loading, so there is no extra cost when playing them
 
-Everything is compressed with Zstandard, and the original files are not published. Any other files (such as sounds) are copied to `Content/Assets` as they are. The paths in your code stay the same as in
+Everything is compressed with Zstandard, and the original files are not published. Any other files (such as `.mp3`) are copied to `Content/Assets` as they are. The paths in your code stay the same as in
 development builds and will always start with `Assets`. If you need to open a file without using an asset provider, use `AssetManager.GetFilePath` to find out where it is.
 
 To know which shaders are needed, publishing starts your game without a window, runs `IApp.Initialize` and closes it again. If nothing has changed since the last time this step is skipped, otherwise only the assets
@@ -548,7 +549,7 @@ There are a few cases where the new version isn't picked up straight away:
 
 - **Skinned Models**: Only characters created after the reload will use the new model
 - **Physics**: Bodies created from a mesh will keep their previous shape
-- **Audio**: Requires a restart, as the audio engine holds onto the data it has already loaded
+- **Audio**: Sounds which are already playing will continue to use the previous version
 
 By default this is the folder in the working directory. Two environment variables make it work on the source files instead, both can be set in `launchSettings.json`:
 
