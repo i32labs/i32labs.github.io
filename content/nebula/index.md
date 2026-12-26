@@ -47,7 +47,7 @@ The below table describes the technical limits of Nebula, you will most likely e
 | Mesh LODs | 65,536 | Four for each mesh when all meshes are used. A single mesh can use up to 8 |
 | Vertices | 128 MB | About 2.1 million static or 1.4 million skinned vertices. Positions are also stored separately in another 128 MB |
 | Indices | 128 MB | About 33.5 million indices |
-| Instances | 65,536 | All of them can be visible at once. Those that share a mesh and material are drawn together |
+| Instances | 262,144 | All of them can be visible at once, and GPU memory is only used for those that exist. Those that share a mesh and material are drawn together |
 | Skinned Instances | 1,024 | Up to 256 bones each |
 | Materials | 65,536 | |
 | Mesh Types | 32 | Each mesh type has 4 pipelines per pass (128 in total), one for each combination of cutout and double sided materials |
@@ -548,7 +548,7 @@ we instead work out how the depth changes along the surface, and compare each te
 
 These core buffers are used throughout Nebula. A subset of these are passed to the graphics shader via a root constant.
 
-The vertices, vertex positions, indices, bone matrices and visible counts are sparse buffers. We reserve the full size for them (see [Technical Limits](#technical-limits)), but GPU memory is only added in chunks of 4 MB once that part is needed. Most scenes only use a small part of these buffers, so this saves close to 400 MB without having to lower the limits. Memory that has been added is kept, even if the meshes that needed it are gone.
+The vertices, vertex positions, indices, bone matrices, instances, and almost everything that is written while culling (the visible instances, visible counts, draw groups, draw arguments and draw ids) are sparse buffers. We reserve the full size for them (see [Technical Limits](#technical-limits)), but GPU memory is only added in chunks of 1 MB once that part is needed. Most scenes only use a small part of these buffers, so this saves well over 400 MB without having to lower the limits. Memory that has been added is kept, even if the meshes or instances that needed it are gone.
 
 ### Meshes
 
@@ -576,17 +576,19 @@ Global `uint` buffer containing all indices.
 
 ### Instances
 
-Every instance in the scene will have an item in this buffer. This determines where a mesh should be rendered alongside the material, optional skinning transforms, flags, the render pipeline and the draw group.
+Every instance in the scene will have an item in this buffer. This determines where a mesh should be rendered alongside the material, optional skinning transforms, flags and the draw group.
+
+An instance is 80 bytes. To keep it this small we leave out the last column of the model matrix, as it's always the same, and don't store a matrix for the normals. The vertex shader calculates this from the model matrix instead (see `toWorldNormal` in `buffers.slang`), which is fast enough that we couldn't measure a difference. It also means that the CPU doesn't have to invert a matrix for each object that moves.
 
 The render pipeline can override the pbr material if needed (in that case, just set it to 0).
 
 ### Visible Scene Instances
 
-The indices of the instances that are visible in the scene, written by the culling compute shader. There is a block of `MaxInstances` for each level of detail. Within those, each draw group has a range that is large enough for all of its instances.
+The indices of the instances that are visible in the scene, written by the culling compute shader. Each draw group has a range that is large enough for all of its instances at every level of detail, as we only know which level they use once they are culled. The ranges are right after each other, so the size of this depends on how many instances there are and not on `MaxInstances`.
 
 ### Visible Shadow Instances
 
-The same for shadows, with a block of `MaxInstances` for each level of detail in each cascade.
+The same for shadows. Each cascade has all of these ranges, and starts where the one before it ends.
 
 Spot lights use the same buffer once the shadows of the sun have been drawn. We go through these in batches of 4 (one for each cascade), as having enough space for every light at once would take up a lot of memory. This also applies to the visible counts, the shadow draw arguments and the draw counts.
 
@@ -630,15 +632,15 @@ How many instances of each draw group are visible, for each level of detail in t
 
 ### Scene Draw Arguments
 
-The draw arguments for the scene, written by the compute shader that builds the draws. There is room for `MaxInstances` draws, shared by all pipelines.
+The draw arguments for the scene, written by the compute shader that builds the draws. This is shared by all pipelines, see [Draw Offsets](#draw-offsets) for how much room each gets.
 
 ### Shadow Draw Arguments
 
-The draw arguments for shadows, with a block of `MaxInstances` for each cascade.
+The draw arguments for shadows, with the same room again for each cascade.
 
 ### Draw Offsets
 
-Where the draws of each pipeline start within the draw arguments. This is calculated on the CPU from how many instances each pipeline has, so there is always enough room, even if each instance is a draw of its own.
+Where the draws of each pipeline start within the draw arguments. This is calculated on the CPU from the draw groups of each pipeline. A group needs at most one draw for each level of detail, and never more than it has instances, so there is always enough room.
 
 ### Draw Counts
 
@@ -651,7 +653,7 @@ Afterwards there is a block of `MaxPipelines` for each shadow cascade.
 
 ### Draw Ids
 
-Counts up from 0, with a number for each of the visible scene instances. It is bound as a per instance vertex buffer, which unlike `SV_InstanceID` starts at the first instance of the draw. The vertex shader uses it to look up its instance in the visible instances.
+Counts up from 0, with a number for each of the visible scene instances. More are added once there are more instances. It is bound as a per instance vertex buffer, which unlike `SV_InstanceID` starts at the first instance of the draw. The vertex shader uses it to look up its instance in the visible instances.
 
 ## Multithreading
 
