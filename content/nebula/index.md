@@ -253,6 +253,13 @@ These effects are included, listed in the order they should be added:
 Particles are drawn in the middle of this chain. They don't write any depth or normals, so ambient occlusion and fog would treat them as if they were the surface behind them. To avoid this we draw them on top of the output of the last effect that
 works on surfaces (ambient occlusion and fog), and let the remaining effects such as bloom apply to them. If you write your own effect that uses depth or normals, return `true` for `IsForSurfaces`.
 
+Effects don't create the texture they draw to, the chain provides it. A full size HDR texture is quite large (around 37 MB at 2880x1620), and most of them are only read by the next effect. To save memory we give the same texture to multiple effects,
+as long as nothing still needs what was in it before. This includes `SceneColor`. In general this means:
+
+- **Outputs are temporary:** Don't keep the `OutputTexture` of an effect around, a later effect may have drawn over it. If an effect needs the output of an earlier one, map it as an input, and the chain will keep it until then.
+- **Names are unique:** Adding two effects with the same name will throw, as the name is how other effects find the output.
+- **The last effect has no texture:** It draws directly to the window, so its `OutputTexture` is `null`.
+
 ### Descriptor Heaps & Descriptor Handles
 
 CPU only staging descriptor heaps are not used, resources are allocated directly to GPU visible heaps, and indexed within the shader. This does not apply to RTV and DSVs.
