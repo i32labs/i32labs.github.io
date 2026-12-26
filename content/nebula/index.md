@@ -251,7 +251,7 @@ These effects are included, listed in the order they should be added:
 | `RetroEffect` | An alternative to `HDREffect` with a retro look |
 
 Particles are drawn in the middle of this chain. They don't write any depth or normals, so ambient occlusion and fog would treat them as if they were the surface behind them. To avoid this we draw them on top of the output of the last effect that
-works on surfaces (ambient occlusion and fog), and let the remaining effects such as bloom apply to them. If you write your own effect that uses depth or normals, return `true` for `IsForSurfaces`.
+works on surfaces (ambient occlusion and fog), and let the remaining effects such as bloom apply to them.
 
 Effects don't create the texture they draw to, the chain provides it. A full size HDR texture is quite large (around 37 MB at 2880x1620), and most of them are only read by the next effect. To save memory we give the same texture to multiple effects,
 as long as nothing still needs what was in it before. This includes `SceneColor`. In general this means:
@@ -259,6 +259,98 @@ as long as nothing still needs what was in it before. This includes `SceneColor`
 - **Outputs are temporary:** Don't keep the `OutputTexture` of an effect around, a later effect may have drawn over it. If an effect needs the output of an earlier one, map it as an input, and the chain will keep it until then.
 - **Names are unique:** Adding two effects with the same name will throw, as the name is how other effects find the output.
 - **The last effect has no texture:** It draws directly to the window, so its `OutputTexture` is `null`.
+
+#### Custom Effects
+
+To write your own effect, inherit from `PostProcessEffect<TInputs, TParam>`. `TInputs` is an enum with the textures it reads, and `TParam` is a struct that is passed to the shader. This one makes the corners of the image darker:
+
+```csharp
+public sealed class VignetteEffect : PostProcessEffect<VignetteEffect.Inputs, VignetteEffect.VignetteParams>
+{
+    public float Strength
+    {
+        get;
+        set
+        {
+            field = value;
+            AreParamsDirty = true;
+        }
+    } = 0.8f;
+
+    public override GpuTextureFormat OutputFormat { get; }
+
+    public VignetteEffect(IGraphicsContext graphicsContext, ILogger logger, GpuTextureFormat format, GpuExtent3D size) : base("Vignette", size)
+    {
+        OutputFormat = format;
+        Pipeline = new VignettePipeline(graphicsContext, logger, format);
+    }
+
+    protected override void RebuildParams(IReadOnlyDictionary<string, GpuTexture> availableTextures)
+    {
+        var color = GetInput(Inputs.SceneColor, availableTextures);
+
+        Params = new VignetteParams { ColorTexture = color.GetDescriptorIndex(DescriptorType.ShaderRead), Strength = Strength };
+        Dependencies = [GpuDependency.Read(color)];
+    }
+
+    public enum Inputs
+    {
+        SceneColor,
+    }
+
+    [StructLayout(LayoutKind.Sequential, Pack = 4)]
+    public struct VignetteParams
+    {
+        public DescriptorHandle<GpuTexture> ColorTexture;
+        public float Strength;
+    }
+
+    private sealed class VignettePipeline(IGraphicsContext graphicsContext, ILogger logger, GpuTextureFormat format)
+        : SlangRenderPipeline(graphicsContext, logger, "Vignette", System.IO.Path.Combine(AppContext.BaseDirectory, "Assets/Shaders/vignette.slang"), "vertexMain", "fragmentMain")
+    {
+        protected override GpuRenderPipeline CreatePipeline(IGraphicsContext graphicsContext, GpuShaderModule vertexShader, GpuShaderModule? fragmentShader) =>
+            graphicsContext.CreateRenderPipeline(new GpuRenderPipelineInfo
+            {
+                Label = "Vignette::Pipeline"u8,
+                VertexShader = vertexShader,
+                FragmentShader = fragmentShader,
+                ColorTargets = [new ColorInfo { Format = format, Blend = GpuBlendState.Replace }],
+            });
+    }
+}
+```
+
+The vertex shader comes from `quad.slang`, which covers the whole screen, so you only need to write the fragment shader:
+
+```slang
+#include "Nebula/Shaders/Assets/core.slang"
+#include "Nebula/Shaders/Assets/quad.slang"
+#include "Nebula/Shaders/Assets/resources.slang"
+
+struct VignetteParams
+{
+    DescriptorHandle<Texture2D> colorTexture;
+    float strength;
+};
+
+uniform ConstantBuffer<VignetteParams> params : CONSTANT_DATA;
+
+[shader("fragment")]
+float4 fragmentMain(VertexQuadOutput input) : SV_Target
+{
+    float3 color = params.colorTexture.Sample(SamplerType::LinearClamp.handle, input.uv0).rgb;
+    float2 offset = input.uv0 - 0.5;
+
+    return float4(color * saturate(1.0 - dot(offset, offset) * 2.0 * params.strength), 1.0);
+}
+```
+
+It can then be added to the chain like any other effect. There are a few things to keep in mind:
+
+- `RebuildParams` is only called when `AreParamsDirty` is set, so set it whenever a setting changes. The chain does this for you if the textures are different, such as after resizing the window.
+- If your effect uses depth or normals, return `true` for `IsForSurfaces` so particles are drawn after it.
+- Override `DrawDebugUI` to show settings in the debug view.
+- If you need textures of your own (such as for blurring in multiple passes), override `ProcessToTarget`, `OnWindowResize` and `Destroy`. `BloomEffect` is a good example of this.
 
 ### Descriptor Heaps & Descriptor Handles
 
