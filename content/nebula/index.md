@@ -449,7 +449,7 @@ we instead work out how the depth changes along the surface, and compare each te
 
 These core buffers are used throughout Nebula. A subset of these are passed to the graphics shader via a root constant.
 
-The vertices, vertex positions, indices and bone matrices are sparse buffers. We reserve the full size for them (see [Technical Limits](#technical-limits)), but GPU memory is only added in chunks of 4 MB once something is placed there. Most scenes only use a small part of these buffers, so this saves close to 400 MB without having to lower the limits. Memory that has been added is kept, even if the meshes that needed it are gone.
+The vertices, vertex positions, indices, bone matrices and visible counts are sparse buffers. We reserve the full size for them (see [Technical Limits](#technical-limits)), but GPU memory is only added in chunks of 4 MB once that part is needed. Most scenes only use a small part of these buffers, so this saves close to 400 MB without having to lower the limits. Memory that has been added is kept, even if the meshes that needed it are gone.
 
 ### Meshes
 
