@@ -697,6 +697,53 @@ A few things to look out for:
 
 Work that isn't about entities can use `JobPool.Run` with an `IRangeJob`. Neither allocates, so both can be used in every frame.
 
+## Physics
+
+We use [Jolt](https://github.com/jrouwe/JoltPhysics) for physics, which always moves in steps of 1/60 of a second. Transforms are interpolated between the last two steps, so movement stays smooth at any frame rate.
+
+An entity takes part in physics once it has a `PhysicsBody`. How heavy it is depends on the size of its shape unless you set `Mass`, which is worth doing for anything that is hollow (a crate of 1 cubic meter would weigh a ton otherwise). Physics runs before your update while transforms are only moved afterwards, use `GetPose` if you need to know where a body is in the current frame, such as for a camera that follows it.
+
+### Vehicles
+
+Adding a `Vehicle` to an entity which already has a dynamic `PhysicsBody` puts it on wheels. The body stays a normal one, so everything else that works with bodies works with vehicles as well.
+
+```csharp
+var car = world.Create(new EntityName("car"), Transform3D.Identity.WithTranslation(position), new GlobalTransform(), Visibility.Inherited, new InheritedVisibility(), new ViewVisibility());
+
+car.Add(new PhysicsBody(shape, MotionType.Dynamic, Layers.Moving) { Mass = 1300f });
+car.Add(new Vehicle(new VehicleSettings
+{
+    EngineTorque = 320f,
+    Axles =
+    [
+        new VehicleAxle { Position = new Vector3(0.8f, 0.2f, 1.35f), MaxSteerAngle = 0.6f },
+        new VehicleAxle { Position = new Vector3(0.8f, 0.2f, -1.35f), IsDriven = true, HasHandBrake = true },
+    ],
+}));
+```
+
+The front is along the positive Z axis. Each axle has two wheels, `Position` is where the suspension of the left one is attached and the right one is mirrored. There can be any number of axles, and each decides if it steers, is driven by the engine or has a hand brake.
+
+A vehicle has no controls of its own, as the same component should work for a player, an AI or something that is sent over the network. Set these whenever they change:
+
+| Field | Range | Description |
+| -- | -- | -- |
+| `Throttle` | -1 to 1 | Brakes first if the vehicle is moving the other way, and then drives in that direction. |
+| `Steering` | -1 to 1 | From left to right. This is applied right away, so smooth it yourself if it comes from a keyboard. |
+| `Brake` | 0 to 1 | |
+| `HandBrake` | 0 to 1 | Only for axles with `HasHandBrake`. |
+
+`Speed`, `EngineRpm`, `Gear` and `WheelSlip` tell you what the vehicle is doing, for example to change the pitch of the engine or to play a sound when the tyres slide.
+
+To see the wheels, add children with a `VehicleWheel`. They follow the suspension, steer and spin. The index counts through the axles with the left wheel first, so 0 and 1 are the first axle, 2 and 3 the second. Their models should have the axle along the X axis. Children inherit the scale of their parent, so leave the scale of the vehicle at 1 and scale the model of its body instead.
+
+A few things to look out for:
+
+- **Friction**: Grip depends on both the tyres and the ground, and bodies only have a friction of 0.2 by default. Vehicles will slide as if they are on ice, unless you set the friction of roads to about 1 with `BodyInterface.SetFriction`.
+- **Torque**: If the wheels spin for a long time when starting to drive, then the engine is too strong for the grip of the tyres. Lower `EngineTorque`, or drive more axles.
+- **Center of mass**: Vehicles fall over easily if their weight is in the middle of the shape. Wrap it in an `OffsetCenterOfMassShape` to move it down, as engines and wheels are at the bottom in real ones too.
+- **Moving it**: Use `PhysicsBody.Teleport` to place a vehicle somewhere else, changing its transform has no effect as physics owns it.
+
 ## Assets
 
 ### Classes & Types
