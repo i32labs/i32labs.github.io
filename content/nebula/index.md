@@ -489,7 +489,7 @@ The indices of the instances that are visible in the scene, written by the culli
 
 The same for shadows, with a block of `MaxInstances` for each level of detail in each cascade.
 
-Spot lights use the same buffer once the shadows of the sun have been drawn. We go through these in batches of 4 (one for each cascade), as having enough space for every light at once would take up a lot of memory. This also applies to the visible counts, the indirect shadow arguments and the indirect count.
+Spot lights use the same buffer once the shadows of the sun have been drawn. We go through these in batches of 4 (one for each cascade), as having enough space for every light at once would take up a lot of memory. This also applies to the visible counts, the shadow draw arguments and the draw counts.
 
 ### Materials
 
@@ -529,21 +529,21 @@ The instances that are drawn together, see [Automatic Instancing](#automatic-ins
 
 How many instances of each draw group are visible, for each level of detail in the scene and in each shadow cascade. The culling compute shader counts these, and the one that builds the draws turns each that isn't 0 into a draw.
 
-### Indirect Scene Arguments
+### Scene Draw Arguments
 
 The draw arguments for the scene, written by the compute shader that builds the draws. There is room for `MaxInstances` draws, shared by all pipelines.
 
-### Indirect Shadow Arguments
+### Shadow Draw Arguments
 
 The draw arguments for shadows, with a block of `MaxInstances` for each cascade.
 
 ### Draw Offsets
 
-Where the draws of each pipeline start within the indirect arguments. This is calculated on the CPU from how many instances each pipeline has, so there is always enough room, even if each instance is a draw of its own.
+Where the draws of each pipeline start within the draw arguments. This is calculated on the CPU from how many instances each pipeline has, so there is always enough room, even if each instance is a draw of its own.
 
-### Indirect Count
+### Draw Counts
 
-A global indirect count buffer for all passes to write to. 
+How many draws there are for each pipeline, which all passes write to. 
 The first 8 counts are reserved for specialized passes.
 
 The next block of `MaxPipelines` is reserved for the draws of the scene.
