@@ -697,6 +697,38 @@ A few things to look out for:
 
 Work that isn't about entities can use `JobPool.Run` with an `IRangeJob`. Neither allocates, so both can be used in every frame.
 
+## Events
+
+Events tell other parts of a game that something happened, without either side having to know about the other. An event is a normal struct, which you send to the world and which anyone can read:
+
+```csharp
+public readonly record struct DoorOpened(Entity Door);
+
+world.Send(new DoorOpened(door));
+
+foreach (ref readonly var opened in world.Read<DoorOpened>())
+{
+    PlaySound(opened.Door);
+}
+```
+
+We chose this over callbacks as those run in the middle of whatever sent them. A callback that deletes an entity while physics or a query is still going through them leads to bugs that are hard to find. With events, you decide when to handle them and can change anything while doing so. Reading also doesn't remove an event, so any number of systems can react to the same one.
+
+All events are removed at the end of the frame, right before it is rendered. This means that something which reads events has to run every frame and after whatever sends them, as it will miss them otherwise. Each type has its own list that keeps its memory, so sending does not allocate once there was a frame with as many events. Events can only be sent and read from the main thread.
+
+### Events Between Two Entities
+
+Many events are about two entities, such as a player that touched a coin. Which of the two comes first is often random, and most of the time you only care about one kind of entity. For events that implement `IPairEvent`, you can pass a component as well:
+
+```csharp
+foreach (var collision in world.Read<CollisionStarted, Breakable>())
+{
+    if (collision.ImpactSpeed > 5f) collision.Self.Delete();
+}
+```
+
+This only returns events where one of the entities has the component, and that entity is always `Self`. If both have it you get the event twice, once from each side. Entities which were deleted in the meantime are skipped, but only for `Self`. Check `Other.IsAlive` before you use the other one.
+
 ## Physics
 
 We use [Jolt](https://github.com/jrouwe/JoltPhysics) for physics, which always moves in steps of 1/60 of a second. Transforms are interpolated between the last two steps, so movement stays smooth at any frame rate. Jolt itself is hidden behind our own types and games can't use it directly, as otherwise every update or change of the library would also have to be made in each game.
@@ -741,7 +773,39 @@ if (physics.CastRay(origin, direction, maxDistance: 200f, out var hit) && hit.En
 }
 ```
 
-This only finds the closest entity with a `PhysicsBody`. A `CharacterController` is not a body, so rays go through characters.
+This only finds the closest entity with a `PhysicsBody`. A `CharacterController` is not a body, so rays go through characters. They go through triggers as well.
+
+### Collisions & Triggers
+
+Physics sends [events](#events) when entities start or stop touching each other:
+
+| Event | Description |
+| -- | -- |
+| `CollisionStarted` | Two entities hit each other. Has the `Position`, the `Normal` that `Self` is pushed towards, and the `ImpactSpeed`. |
+| `CollisionEnded` | They don't touch anymore, or one of them was deleted. |
+| `TriggerEntered` | Something is now inside of a trigger. `Self` is the trigger, unless you read it for a component of the other one. |
+| `TriggerExited` | It left again, or one of them was deleted. |
+
+A trigger is a body that others go through, such as a coin or the area that opens a door. Set `IsTrigger` when creating it:
+
+```csharp
+coin.Add(new PhysicsBody(PhysicsShape.CreateSphere(0.5f), BodyType.Static) { IsTrigger = true });
+
+foreach (var entered in world.Read<TriggerEntered, Coin>())
+{
+    if (entered.Other.IsAlive && entered.Other.Has<Player>()) entered.Self.Delete();
+}
+```
+
+Triggers notice dynamic and kinematic bodies as well as characters, but not static bodies or other triggers. They can be moved like any other body.
+
+There is only one event for each pair of entities, no matter how many triangles or parts of their shapes touch. Jolt reports these separately and from several threads, so we collect them during a step and send the events after it. They are sorted, so the same simulation always sends them in the same order.
+
+Bodies fall asleep once they stop moving, which saves a lot of time. For Jolt they also stop touching each other when that happens, which would mean that a trigger thinks everything inside of it left after a second. We ignore this, so a collision only ends if the entities really moved apart.
+
+`ImpactSpeed` is how fast the two moved towards each other. It does not say how much of an effect that had, a heavy vehicle barely notices a crate at the same speed. Take the `Mass` of both into account if that matters, such as for the volume of a sound.
+
+Physics runs after `EarlyUpdate`, so read these events in any of the later updates. There can be several steps in one frame, or none at all.
 
 ### Joints
 
