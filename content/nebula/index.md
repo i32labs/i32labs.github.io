@@ -699,9 +699,53 @@ Work that isn't about entities can use `JobPool.Run` with an `IRangeJob`. Neithe
 
 ## Physics
 
-We use [Jolt](https://github.com/jrouwe/JoltPhysics) for physics, which always moves in steps of 1/60 of a second. Transforms are interpolated between the last two steps, so movement stays smooth at any frame rate.
+We use [Jolt](https://github.com/jrouwe/JoltPhysics) for physics, which always moves in steps of 1/60 of a second. Transforms are interpolated between the last two steps, so movement stays smooth at any frame rate. Jolt itself is hidden behind our own types and games can't use it directly, as otherwise every update or change of the library would also have to be made in each game.
 
 An entity takes part in physics once it has a `PhysicsBody`. How heavy it is depends on the size of its shape unless you set `Mass`, which is worth doing for anything that is hollow (a crate of 1 cubic meter would weigh a ton otherwise). Physics runs before your update while transforms are only moved afterwards, use `GetPose` if you need to know where a body is in the current frame, such as for a camera that follows it.
+
+```csharp
+entity.Add(new PhysicsBody(PhysicsShape.CreateBox(new Vector3(1f, 2f, 1f)), BodyType.Dynamic)
+{
+    Mass = 20f,
+    Friction = 0.6f,
+    Bounciness = 0.3f,
+});
+
+entity.Get<PhysicsBody>().Velocity = new Vector3(0f, 5f, 0f);
+```
+
+The type decides who moves the entity:
+
+| Type | Description |
+| -- | -- |
+| `Static` | Never moves by itself, such as the ground or a wall. Changing its transform puts it somewhere else right away. |
+| `Dynamic` | Physics moves it, and its transform follows. Changing the transform has no effect, use `Teleport` instead. |
+| `Kinematic` | Follows its transform and pushes whatever is in the way, such as a door or a lift. Nothing can stop it. |
+
+### Shapes
+
+A `PhysicsShape` can be a box, sphere, cylinder, capsule, mesh or height field. Sizes are always the full size and not half of it, except for a radius. The scale of the transform is not applied to shapes, so create them in the size that you need. Many bodies can use the same shape, which is worth doing as it saves both memory and the time to create them.
+
+`Combine` creates one shape out of several, with `WithOffset` to put each of them where it belongs. Meshes and height fields only work for static bodies.
+
+### Ray Casts
+
+`PhysicsWorld` is a uniform, and finds what is in a direction with `CastRay`:
+
+```csharp
+var physics = world.UniformProvider.GetUniform<PhysicsWorld>();
+
+if (physics.CastRay(origin, direction, maxDistance: 200f, out var hit) && hit.Entity.Has<Health>())
+{
+    hit.Entity.Get<Health>().CurrentAmount -= 10;
+}
+```
+
+This only finds the closest entity with a `PhysicsBody`. A `CharacterController` is not a body, so rays go through characters.
+
+### Joints
+
+Joints hold two bodies together. `AddPointJoint` lets both turn around a point, like the links of a chain. `AddDistanceJoint` keeps them within a distance of each other, like a rope. A joint is removed when you dispose it or when one of its entities is deleted, so you do not have to keep track of them.
 
 ### Vehicles
 
@@ -710,7 +754,7 @@ Adding a `Vehicle` to an entity which already has a dynamic `PhysicsBody` puts i
 ```csharp
 var car = world.Create(new EntityName("car"), Transform3D.Identity.WithTranslation(position), new GlobalTransform(), Visibility.Inherited, new InheritedVisibility(), new ViewVisibility());
 
-car.Add(new PhysicsBody(shape, MotionType.Dynamic, Layers.Moving) { Mass = 1300f });
+car.Add(new PhysicsBody(shape, BodyType.Dynamic) { Mass = 1300f });
 car.Add(new Vehicle(new VehicleSettings
 {
     EngineTorque = 320f,
@@ -739,9 +783,9 @@ To see the wheels, add children with a `VehicleWheel`. They follow the suspensio
 
 A few things to look out for:
 
-- **Friction**: Grip depends on both the tyres and the ground, and bodies only have a friction of 0.2 by default. Vehicles will slide as if they are on ice, unless you set the friction of roads to about 1 with `BodyInterface.SetFriction`.
+- **Friction**: Grip depends on both the tyres and the ground, and bodies only have a friction of 0.2 by default. Vehicles will slide as if they are on ice, unless you set the `Friction` of roads to about 1.
 - **Torque**: If the wheels spin for a long time when starting to drive, then the engine is too strong for the grip of the tyres. Lower `EngineTorque`, or drive more axles.
-- **Center of mass**: Vehicles fall over easily if their weight is in the middle of the shape. Wrap it in an `OffsetCenterOfMassShape` to move it down, as engines and wheels are at the bottom in real ones too.
+- **Center of mass**: Vehicles fall over easily if their weight is in the middle of the shape. Use `WithCenterOfMassOffset` on the shape to move it down, as engines and wheels are at the bottom in real ones too.
 - **Moving it**: Use `PhysicsBody.Teleport` to place a vehicle somewhere else, changing its transform has no effect as physics owns it.
 
 ## Assets
