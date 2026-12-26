@@ -449,6 +449,8 @@ we instead work out how the depth changes along the surface, and compare each te
 
 These core buffers are used throughout Nebula. A subset of these are passed to the graphics shader via a root constant.
 
+The vertices, vertex positions, indices and bone matrices are sparse buffers. We reserve the full size for them (see [Technical Limits](#technical-limits)), but GPU memory is only added in chunks of 4 MB once something is placed there. Most scenes only use a small part of these buffers, so this saves close to 400 MB without having to lower the limits. Memory that has been added is kept, even if the meshes that needed it are gone.
+
 ### Meshes
 
 Provides information necessary for the global vertices buffer to render a mesh (`VertexStride`, and `VertexByteOffset`), and where its positions start in the vertex positions buffer (`PositionOffset`). Also contains bounding information for compute based culling (`BoundingSphereCenter` and `BoundingSphereRadius`).
