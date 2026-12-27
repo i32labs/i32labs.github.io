@@ -151,7 +151,7 @@ of its own. Transparent objects move to this pass as well, so that they are stil
 
 ### Cameras
 
-What is on the screen comes from the entity with a `Camera3D`, `Projection`, `Transform3D` and `Frustum`. The aspect ratio is updated by the renderer before each frame, so you can create a camera or replace its projection at any time.
+What is on the screen comes from the entity with a `Camera3D`. Give it a `Transform3D` and a `Projection` as well, by default it has perspective. The aspect ratio is updated by the renderer before each frame, so you can create a camera or replace its projection at any time.
 
 The camera isn't always where its entity is. In first person the entity is at the feet of the player, and an orbit camera is some distance away from what it looks at. Use `GetPosition` when you need to know where it looks from, such as for a ray cast:
 
@@ -580,7 +580,7 @@ we instead work out how the depth changes along the surface, and compare each te
 
 - Opaque and cutout objects cast shadows, using the texture of the material for the latter
 - Transparent objects, water, billboards and particles do not
-- Every instance has a `CastsShadows` flag (see `GpuInstanceFlags`), which is on by default. Pass `castShadow: false` to `CreateRenderable` to turn it off
+- Every instance has a `CastsShadows` flag (see `GpuInstanceFlags`), which is on by default. Pass `castsShadows: false` to `CreateRenderable` to turn it off
 - Shadows are drawn with the same level of detail that the camera uses, otherwise objects would cast shadows on themselves
 
 ## Global Buffers
@@ -695,6 +695,93 @@ Afterwards there is a block of `MaxPipelines` for each shadow cascade.
 ### Draw Ids
 
 Counts up from 0, with a number for each of the visible scene instances. More are added once there are more instances. It is bound as a per instance vertex buffer, which unlike `SV_InstanceID` starts at the first instance of the draw. The vertex shader uses it to look up its instance in the visible instances.
+
+## Entities
+
+Everything in the world is an entity with components, for which we use [Frent](https://github.com/itsBuggingMe/Frent). You can create them with any components you like, but there are helpers for the most common ones:
+
+```csharp
+var world = engine.World;
+
+var house = world.CreateRenderable("house", mesh, material, Transform3D.Identity.WithTranslation(position));
+var crate = world.CreateBody("crate", crateMesh, wood, transform, new PhysicsBody(shape, BodyType.Dynamic) { Mass = 20f });
+var lamp = world.CreateLight("lamp", LightComponent.Point(color, intensity: 2f, range: 10f), new Vector3(0f, 3f, 0f), parent: house);
+```
+
+| Helper | Creates |
+| -- | -- |
+| `CreateRenderable` | Shows a mesh. It is a static mesh, unless you pass another [mesh type](#mesh-types--pipelines) |
+| `CreateBody` | The same, but as a part of the [physics](#physics) |
+| `CreatePivot` | Something that can't be seen, to move or hide all of its children at once |
+| `CreateLight` | A light. As a directional light has no position, it shines along the one you give it |
+| `CreateParticles` | A particle emitter |
+| `CreateSound` | Something that can only be heard |
+| `InstantiateModel` | An entity with a child for every mesh in a model file |
+
+These return a normal entity, so add whatever else it needs afterwards.
+
+### Required Components
+
+Some components do nothing without others. A `Renderable` can only be drawn if we know where it is, if it's visible and what the GPU needs to know about it. Having to list all of these every time is easy to get wrong, and missing one means that nothing shows up without any error. Because of this
+a component can require others, which are added by themselves if they are missing:
+
+```csharp
+// Also gets a GlobalTransform, Visibility, and everything the renderer needs
+var house = world.Create(new EntityName("house"), Transform3D.Identity, new Renderable(mesh, material));
+```
+
+You can do the same for your own components. Do this once, before creating any entities which use them:
+
+```csharp
+world.Require<Enemy, Health>(() => new Health(100));
+world.Require<Enemy, Target>();
+```
+
+- Required components can require others as well. A `FirstPersonController` requires a `Camera3D`, which in turn requires a `Transform3D`, `Projection` and `Frustum`
+- Anything you add yourself is kept, a required component never replaces it
+- If a required component is removed later on it stays removed
+
+They are added right after an entity is created or a component is added to it. You might be tempted to do this in the `Init` of a component instead, but don't. Adding a component moves the entity to a different place in memory, while others might still be in the middle of their own `Init`. Whatever they set after that is lost.
+
+Checking for missing components costs around 15 ns per entity, and adding three of them around 300 ns. This is why `CreateRenderable` adds everything itself, as there can be many thousands of those.
+
+### Parents & Children
+
+Add `ChildOf` to an entity to make it move together with another one, or pass a `parent` to one of the helpers. The transform is then relative to the parent, and hiding the parent also hides its children.
+
+Children are always deleted together with their parent. This includes children which are created in the same query that deletes the parent, no matter which of the two happens first. To move a child to another parent, remove its `ChildOf` and add a new one.
+
+### Scenes
+
+A `Scene` owns entities and assets that belong together, such as a level or a menu. Disposing it removes all of them:
+
+```csharp
+var level = new Scene(engine);
+
+var mesh = level.Assets.Load<Mesh>("Assets/Models/house.glb");
+var material = level.Assets.Add(new PbrMaterial(engine, "house"));
+
+level.Add(world.CreateRenderable("house", mesh, material, Transform3D.Identity));
+
+// Once we leave the level
+level.Dispose();
+```
+
+There is no such thing as the current scene. Any number of them can exist at the same time, so a menu can be on top of a level, and a large world can be split into parts that are loaded and removed as you walk around. Anything that is not in a scene stays around, which is what you want for something like the player.
+
+- Only add the parent, as its children are deleted with it
+- To get rid of a single entity just delete it, the scene will forget about it
+- `Remove` takes an entity out of the scene without deleting it, for example to move it to another one
+
+When switching between levels, some assets are often used by both. Dispose the old scene last, so that these stay loaded instead of being read from disk again:
+
+```csharp
+// Makes space first, as both levels at once could be too much
+level.DeleteEntities();
+
+var next = CreateNextLevel();
+level.Dispose();
+```
 
 ## Multithreading
 
@@ -857,7 +944,7 @@ Joints hold two bodies together. `AddPointJoint` lets both turn around a point, 
 Adding a `Vehicle` to an entity which already has a dynamic `PhysicsBody` puts it on wheels. The body stays a normal one, so everything else that works with bodies works with vehicles as well.
 
 ```csharp
-var car = world.Create(new EntityName("car"), Transform3D.Identity.WithTranslation(position), new GlobalTransform(), Visibility.Inherited, new InheritedVisibility(), new ViewVisibility());
+var car = world.CreatePivot("car", Transform3D.Identity.WithTranslation(position));
 
 car.Add(new PhysicsBody(shape, BodyType.Dynamic) { Mass = 1300f });
 car.Add(new Vehicle(new VehicleSettings
@@ -1050,7 +1137,7 @@ this is the default font. All other types act as if there was no asset. Once the
 #### `AssetGroup`
 
 A collection of handles that belong together, such as everything within a level. Use this to find out when all of them have loaded (for a loading screen), and to release them
-all at once when they are no longer needed (see [Releasing Assets](#releasing-assets)).
+all at once when they are no longer needed (see [Releasing Assets](#releasing-assets)). Every [scene](#scenes) has one.
 
 #### `AssetProvider<TAsset, TData, TOptions>`
 
@@ -1102,7 +1189,7 @@ The loading screen is entirely optional. Handles can be used before their asset 
 - **UI** will leave out images, and use the default font for any text
 - **Sounds** played with `engine.Audio.Play` or `PlayAt` are skipped. These are for short sounds such as a footstep, where being late would be worse than not hearing it
 
-This does not apply when you need the asset itself. For example: `InstantiateScene` or creating a `PhysicsShape` from a mesh all require the asset to have loaded,
+This does not apply when you need the asset itself. For example: `InstantiateModel` or creating a `PhysicsShape` from a mesh all require the asset to have loaded,
 so you'll need to check for this first.
 
 When running headless nothing is loaded in the background. This is to ensure every run gives the same result.
@@ -1115,7 +1202,7 @@ its references have been released.
 Entities and materials hold their own references to the meshes, materials and textures they use, so releasing yours will not remove anything that is still in the scene. To show something else on an existing entity use `SetMesh` or `SetMaterial` on its `Renderable`. These will
 release the previous asset and hold on to the new one.
 
-The easiest way to manage this is to use an `AssetGroup` for everything that is needed at the same time:
+The easiest way to manage this is to load everything through the `Assets` of a [scene](#scenes), which releases them together with its entities. This is an `AssetGroup`, which you can also use on its own:
 
 ```csharp
 var level = new AssetGroup(engine.Assets);
@@ -1317,7 +1404,7 @@ These assets are supported out of the box:
 - Audio
 - Mesh
 - Skinned Model
-- Scene (only the meshes of a model file)
+- Model (all meshes of a model file)
 - Animation Clip
 
 Materials are created in code and added with `engine.Assets.Add`:
@@ -1363,7 +1450,7 @@ This means that hot reloading looks at the copies in the output folder by defaul
 
 ## Scene Format & Prefabs
 
-This section describes the in development scene format (and prefab format)
+This section describes the in development scene format (and prefab format). These are files, and not yet connected to the [`Scene`](#scenes) used in code.
 
 ### Prefab
 
