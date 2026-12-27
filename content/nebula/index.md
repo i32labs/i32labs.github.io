@@ -255,18 +255,29 @@ pass an `IVertexProcessor` when registering the layout.
 The scene is drawn to an HDR texture (`RGBA16Float` by default) with 4x MSAA, and is never shown directly. A chain of effects is responsible for turning this into the final image, so you will always need at least one. This is generally
 `HDREffect`, which maps the scene to the range of colors a display can show.
 
-Every effect has a name and named inputs. By default an input uses the texture with the same name, and can be mapped to the output of another effect instead:
+Effects are executed in the order they are added:
 
 ```csharp
-_sceneRenderer.PostProcessing
-    // Reads SceneColor by default
-    .AddEffect<BloomEffect, BloomEffect.Inputs, BloomEffect.BloomParams>(
-        new BloomEffect(graphicsContext, logger, engine.RenderFormat, size))
-    // Reads the output of the effect above
-    .AddEffect<HDREffect, HDREffect.Inputs, HDREffect.HDRParams>(
-        new HDREffect(graphicsContext, logger, engine.SurfaceFormat, size),
-        static mapper => mapper.Input(HDREffect.Inputs.SceneColor, "Bloom"));
+var effects = sceneRenderer.PostProcessing;
+
+effects.AddAmbientOcclusion(engine);
+var fog = effects.Add(new FogEffect(engine) { Distance = 200f });
+effects.Add(new BloomEffect(engine));
+effects.Add(new HDREffect(engine));
 ```
+
+Every effect has a name and named inputs. The `SceneColor` input is what the scene looks like so far, so an effect that has it continues from the one before. Any other input uses the texture with the same name. This means that you can add, remove or reorder most
+effects without changing the others.
+
+To read something else, map the input to the name of a texture or another effect before adding it. For example, this is how the blur for ambient occlusion works, as it should blur the occlusion and not the scene:
+
+```csharp
+var blur = new BilateralFilterEffect(engine, "SSAOBlur");
+blur.MapInput(BilateralFilterEffect.Inputs.SceneColor, "SSAO");
+effects.Add(blur);
+```
+
+An effect with a mapped `SceneColor` is not part of the image, so the next effect will continue from the one before it instead.
 
 The renderer provides `SceneColor`, `SceneDepth`, `SceneNormal` and `SSAORot` (random rotations for ambient occlusion). None of these are multisampled.
 
@@ -276,7 +287,7 @@ These effects are included, listed in the order they should be added:
 |---|---|
 | `SSAOEffect` | Screen space ambient occlusion, finds corners and creases using the depth and normals of the scene |
 | `BilateralFilterEffect` | A blur that keeps edges. This removes the noise from ambient occlusion |
-| `SSAOCombineEffect` | Darkens the scene with the ambient occlusion |
+| `SSAOCombineEffect` | Darkens the scene with the ambient occlusion. `AddAmbientOcclusion` adds all three of these |
 | `FogEffect` | Fades the scene into a color with distance |
 | `BloomEffect` | Makes bright areas glow. This has to come before `HDREffect`, as there is nothing brighter than white afterwards |
 | `HDREffect` | Maps the scene to colors that a display can show |
@@ -303,7 +314,7 @@ sceneRenderer.PostProcessing.SetEnabled(fog, false);
 It is then skipped entirely and costs nothing on the GPU. Any effect that reads its output gets its first input instead, so the rest of the chain does not have to know about it. This is why the first value of the `Inputs` enum should be the image that an effect
 changes. Effects such as `SSAOEffect` don't change an image but create something new, turn these off together with whatever reads them.
 
-The last effect that is on draws to the window. This allows for alternatives, add both `HDREffect` and `RetroEffect` with the same input and only turn on one of them.
+The last effect that is on draws to the window. This allows for alternatives, add both `HDREffect` and `RetroEffect` and only turn on one of them.
 
 #### Custom Effects
 
@@ -322,13 +333,7 @@ public sealed class VignetteEffect : PostProcessEffect<VignetteEffect.Inputs, Vi
         }
     } = 0.8f;
 
-    public override GpuTextureFormat OutputFormat { get; }
-
-    public VignetteEffect(IGraphicsContext graphicsContext, ILogger logger, GpuTextureFormat format, GpuExtent3D size) : base("Vignette", size)
-    {
-        OutputFormat = format;
-        Pipeline = new VignettePipeline(graphicsContext, logger, format);
-    }
+    public VignetteEffect(NebulaEngine engine) : base(engine, "Vignette") => Pipeline = CreatePipeline("Assets/Shaders/vignette.slang");
 
     protected override void RebuildParams(IReadOnlyDictionary<string, GpuTexture> availableTextures)
     {
@@ -348,19 +353,6 @@ public sealed class VignetteEffect : PostProcessEffect<VignetteEffect.Inputs, Vi
     {
         public DescriptorHandle<GpuTexture> ColorTexture;
         public float Strength;
-    }
-
-    private sealed class VignettePipeline(IGraphicsContext graphicsContext, ILogger logger, GpuTextureFormat format)
-        : SlangRenderPipeline(graphicsContext, logger, "Vignette", "Assets/Shaders/vignette.slang", "vertexMain", "fragmentMain")
-    {
-        protected override GpuRenderPipeline CreatePipeline(IGraphicsContext graphicsContext, GpuShaderModule vertexShader, GpuShaderModule? fragmentShader) =>
-            graphicsContext.CreateRenderPipeline(new GpuRenderPipelineInfo
-            {
-                Label = "Vignette::Pipeline"u8,
-                VertexShader = vertexShader,
-                FragmentShader = fragmentShader,
-                ColorTargets = [new ColorInfo { Format = format, Blend = GpuBlendState.Replace }],
-            });
     }
 }
 ```
@@ -392,6 +384,7 @@ float4 fragmentMain(VertexQuadOutput input) : SV_Target
 
 It can then be added to the chain like any other effect. There are a few things to keep in mind:
 
+- An effect draws to the same format as the scene by default. If it can be the last one, such as an alternative to `HDREffect`, pass `engine.SurfaceFormat` to the base constructor.
 - `RebuildParams` is only called when `AreParamsDirty` is set, so set it whenever a setting changes. The chain does this for you if the textures are different, such as after resizing the window.
 - If your effect uses depth or normals, return `true` for `IsForSurfaces` so particles are drawn after it.
 - To turn depth into a distance, override `SetProjection` and pass `M33` and `M43` of the projection to the shader, along with whether `M44` is 0 (which means that it has perspective). `getViewDistance` in `core.slang` does the rest, for both kinds of cameras.
@@ -1129,7 +1122,7 @@ var level = new AssetGroup(engine.Assets);
 var mesh = level.Load<Mesh>("Assets/Models/house.glb");
 
 // Assets created in code can be added as well, the group will release them from now on
-var material = level.Add(new PbrMaterial(engine, "house"u8, ...));
+var material = level.Add(new PbrMaterial(engine, "house") { DiffuseTexture = level.Load<GpuTexture>("Assets/Textures/house.png") });
 
 // Once we leave the level
 level.Dispose();
@@ -1327,7 +1320,19 @@ These assets are supported out of the box:
 - Scene (only the meshes of a model file)
 - Animation Clip
 
-Materials are created in code and added with `engine.Assets.Add`.
+Materials are created in code and added with `engine.Assets.Add`:
+
+```csharp
+var bricks = engine.Assets.Add(new PbrMaterial(engine, "bricks")
+{
+    DiffuseTexture = engine.Assets.Load<GpuTexture>("Assets/Textures/bricks.png"),
+    NormalTexture = engine.Assets.Load<GpuTexture>("Assets/Textures/bricks_normal.png"),
+    Roughness = 0.9f,
+});
+```
+
+A new material is white, without any textures, so you only have to set what is different. `Sampler` changes how all of its textures are sampled, and each texture also has a sampler of its own. Set `IsUnlit` for anything that should not be affected by lights, such as a sign that
+glows or a sky.
 
 ### Hot Reloading
 
