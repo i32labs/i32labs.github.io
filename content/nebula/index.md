@@ -885,6 +885,39 @@ A few things to look out for:
 - **Center of mass**: Vehicles fall over easily if their weight is in the middle of the shape. Use `WithCenterOfMassOffset` on the shape to move it down, as engines and wheels are at the bottom in real ones too.
 - **Moving it**: Use `PhysicsBody.Teleport` to place a vehicle somewhere else, changing its transform has no effect as physics owns it.
 
+## Animation
+
+A `SkinnedModel` is a mesh with a skeleton, and an `AnimationClip` moves the bones of one. They can come from different files, as a clip finds its bones by name. `SkinnedModels.Create` creates an entity from both, which has an `AnimationPlayer`:
+
+```csharp
+var player = new AnimationPlayer(idle) { IsPlaying = true };
+var character = skinnedModels.Create(world, "Character", model, material, transform, player);
+```
+
+### Blending
+
+To switch to another clip, call `Play`. This blends from the current pose to the new clip, as a character that is suddenly in another pose looks broken:
+
+```csharp
+ref var player = ref character.Get<AnimationPlayer>();
+
+player.Play(isRunning ? run : idle);
+
+// A shorter fade, and stay in the last pose at the end
+player.Play(jump, fadeDuration: 0.1f, loop: false);
+```
+
+- `Play` does nothing if the clip is already playing, so you can call it every frame with whatever the character should be doing.
+- It can switch again before a fade is done. We keep up to 3 previous clips for this, so that there is no jump in the movement. If there are more the oldest is left out, by then there is hardly anything left of it.
+- Switching back to a looping clip that is still fading out will continue it, instead of starting again. Otherwise the legs would be in a different place when a character only stops for a moment.
+- If the new clip hasn't loaded yet, the previous one continues until it has.
+- `PlaybackSpeed` applies to all of the clips and also the fade. With a speed of 0 nothing moves at all.
+- Set `CurrentClip` (or use a `fadeDuration` of 0) to switch at once. This is what you want when a character is moved somewhere else, where nobody can see the change.
+
+Position, rotation and scale of each bone are blended on their own and only then turned into a matrix. Blending the matrices would be faster, but bones get shorter while they turn. Every clip in a fade has to be sampled, so a character costs about twice as much during one.
+
+The whole skeleton always plays the same clips. There are no masks yet (such as waving while running), and no blending by a value such as the speed of a character.
+
 ## Window & Text Input
 
 `engine.Window.ToggleFullscreen` switches between a window and covering the whole display, Alt+Enter does the same in every game. This is always borderless and never exclusive fullscreen, so switching to another app is instant and the resolution of the display doesn't change.
