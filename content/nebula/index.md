@@ -80,7 +80,7 @@ Nebula is designed as a modern bindless GPU driven rendering engine. These are t
 ## Renderer
 
 Nebula uses a clustered forward renderer. Every surface is drawn and lit in a single pass, with a depth pre pass in front of it so that we only light the pixels which end up on screen. We went with this over a deferred
-renderer as it works well with MSAA, allows for materials that need their own shading (such as water), and does not need a large set of textures to store every surface property.
+renderer as it works well with MSAA, allows for [materials with their own shading](#custom-material-shaders) (such as water), and does not need a large set of textures to store every surface property.
 
 The `SceneRenderer` brings all of this together. Create one within `IApp.Initialize`, add at least one [effect](#post-processing), and call its `LateUpdate`, `Render` and `Resize` methods from the matching ones in your app.
 
@@ -120,7 +120,7 @@ These are the passes that make up a frame, in order. The labels are what you wil
 | Light Shadows | `Nebula::Pass::LightShadow` | Draws depth from each spot light with shadows. These are culled in batches of 4, so there will be more culling and build draws passes in between |
 | Depth Pre Pass | `Nebula::Pass::Pre` | Draws only the depth of the scene |
 | Color | `Nebula::Pass::Color` | Draws the sky and the scene with all of its lighting, followed by transparent objects. Also outputs normals for use in effects |
-| Water | `Nebula::Pass::Water` | Draws water and transparent objects, only when there is water in the scene |
+| Transparent | `Nebula::Pass::Transparent` | Draws transparent objects, only when one of them needs the depth of what is behind it (such as water). Otherwise they are part of the color pass |
 | Gizmos | `Nebula::Pass::Gizmos` | Draws debug shapes on top of the scene |
 | Post Processing | `Nebula::Pass::` and the name of the effect | Runs the chain of effects. Particles are drawn part way through this |
 
@@ -144,10 +144,10 @@ sorted on the CPU and each is a draw of its own. This makes them a lot more expe
 
 Double sided transparent objects are drawn twice, first the back faces and then the front. The back of an object is always behind its front, so there's no need to sort its triangles.
 
-#### Water
+#### Reading Depth
 
-Water changes with the depth of what is below it, so it needs to read the depth of the scene while being drawn. When there is water in the scene we finish the color pass first and resolve the depth, and draw the water in a pass
-of its own. Transparent objects move to this pass as well, so that they are still blended with the water behind them. Scenes without any water skip this entirely.
+Water changes with the depth of what is below it, so it needs to read the depth of the scene while being drawn. A pass can't read the depth that it is also writing to, so when any visible object needs this we finish the color pass
+first and resolve the depth, and then draw all transparent objects in a pass of their own. They have to stay together, as otherwise they would not be blended in the right order. Scenes without any of these skip this entirely.
 
 ### Cameras
 
@@ -212,17 +212,17 @@ Use `DetailScale` on the `SceneRenderer` to trade quality for speed. Lower value
 
 Pipelines are managed by the `RenderPipelineRegistry`, available as `Pipelines` on the `SceneRenderer`. Each pipeline is registered for a combination of:
 
-- **Pass**: `Scene`, `Pre`, `Shadow`, `LightShadow`, `Water` or `Transparent`
+- **Pass**: `Scene`, `Pre`, `Shadow`, `LightShadow` or `Transparent`
 - **Mesh Type**: Which kind of vertices the mesh has
 - **Material Variant**: If the material is a cutout, double sided, both or neither
 
 The built-in mesh types register the following:
 
-| Mesh Type | Scene | Pre | Shadow & Light Shadow | Transparent | Water |
-|---|---|---|---|---|---|
-| Static | 4 variants | 4 variants | 4 variants | Front & back | Yes |
-| Skinned | 4 variants | 4 variants | 4 variants | Front & back | - |
-| Billboard | Yes | - | - | - | - |
+| Mesh Type | Scene | Pre | Shadow & Light Shadow | Transparent |
+|---|---|---|---|---|
+| Static | 4 variants | 4 variants | 4 variants | Front & back |
+| Skinned | 4 variants | 4 variants | 4 variants | Front & back |
+| Billboard | Yes | - | - | - |
 
 When we talk about a mesh type we really only care about what its vertices look like. The `VertexLayoutRegistry` keeps a mapping between a number and a vertex layout, so meshes only have to store the number. This is why
 types are defined as an enum with an underlying type of `uint`, the generics are only needed when registering and not while rendering. It also allows the GPU to work with them, as the pipeline of an instance is just another number.
@@ -249,6 +249,94 @@ _sceneRenderer.Pipelines.RegisterPipeline(RenderPassType.Scene, MyMeshType.Terra
 
 Materials will use the pipeline without a variant if there isn't one registered for theirs. There can be up to 32 mesh types. To load your type from model files as well,
 pass an `IVertexProcessor` when registering the layout.
+
+### Custom Material Shaders
+
+Not everything looks like a physically based material. A `MaterialShader` replaces how a material is drawn with a fragment shader of your own, for things such as stylised water, force fields or holograms. This only works for objects that
+are not solid at the moment. Solid ones are culled and drawn by the GPU, and also have to be part of the depth pre pass and the shadows, so a custom shader there would need a lot more than a single fragment shader.
+
+The water that comes with the engine is one of these as well. It used to be hardcoded, but water is something that most games want to look a certain way, and with this you are able to replace it with your own. To use ours:
+
+```csharp
+var water = engine.Assets.Add(MaterialShader.CreateWater(engine));
+
+var lake = engine.Assets.Add(new PbrMaterial(engine, "lake")
+{
+    Shader = water,
+    DiffuseColor = new Vector4(0.02f, 0.16f, 0.2f, 0.7f), // The alpha is how much is hidden after one meter
+    Roughness = 0.1f,
+});
+```
+
+To write your own, create a `MaterialShader` with the path to your file. This one is a force field that glows where it touches something:
+
+```csharp
+[StructLayout(LayoutKind.Sequential, Pack = 4)]
+public struct ForceFieldParams
+{
+    public Vector3 Color;
+    public float GlowDistance;
+}
+
+// ...
+
+var forceField = engine.Assets.Add(new MaterialShader(engine, "ForceField", "Assets/Shaders/force_field.slang") { ReadsDepth = true });
+
+var shield = new PbrMaterial(engine, "shield") { Shader = forceField, IsDoubleSided = true };
+shield.SetParameters(new ForceFieldParams { Color = new Vector3(0.2f, 0.6f, 1f), GlowDistance = 0.5f });
+```
+
+`material.slang` has everything else, including the vertex shader:
+
+```slang
+#include "Nebula/Shaders/Scene/material.slang"
+
+struct ForceFieldParams
+{
+    float3 color;
+    float glowDistance;
+};
+
+[shader("fragment")]
+FragmentOutput fragmentMain(VertexOutput input)
+{
+    let params = resources.getParameters<ForceFieldParams>(input.materialIndex);
+
+    let glow = saturate(1.0 - length(getRayBehind(input)) / params.glowDistance);
+    let alpha = lerp(0.1, 0.9, glow);
+
+    FragmentOutput output;
+    output.color = float4(params.color * alpha, alpha);
+    output.normal = packViewNormal(input.worldNormal);
+
+    return output;
+}
+```
+
+These are available in your shader:
+
+| Name | Description |
+|---|---|
+| `resources.materials[input.materialIndex]` | Everything that is set on the `PbrMaterial`, such as its color and textures |
+| `resources.getParameters<T>(input.materialIndex)` | The struct from `SetParameters`, which can be up to 64 bytes. The fields have to be the same and in the same order |
+| `createSurface` & `getLighting` | The same lighting as any other material, with shadows and all of the lights that reach it |
+| `getRayBehind(input)` | The way from the surface to what is solid behind it. This is what makes foam, soft edges and deeper water possible |
+| `scene.time` | For anything that moves |
+
+There are two settings, both are off by default:
+
+- `ReadsDepth` is needed for `getRayBehind`. It moves all transparent objects to [a pass of their own](#reading-depth) while one of these is visible, so leave it off if you don't need the depth.
+- `WritesDepth` is for surfaces that hide most of what is behind them, such as water. Effects such as fog and SSAO will then use the surface instead of what is behind it. Nothing else transparent is visible through it, so these are drawn before the other transparent objects.
+
+There are a few more things to keep in mind:
+
+- The color has to be multiplied by the alpha already (premultiplied). An alpha of 0 with a color adds light, which works well for glowing things.
+- Create your shaders within `IApp.Initialize`, as [published games](#published-games) only include those that exist by then. Changes are picked up while the game is running in development builds.
+- Many materials can share the same shader, each with its own parameters.
+- Only static and skinned meshes are supported. Other mesh types are drawn as if there was no shader.
+- You can read the depth of what is behind the surface, but not its color. This means that refraction is not possible yet, as it needs a copy of the screen.
+
+The Materials scene in the playground has stylised water next to the water of the engine, if you'd like to see a larger example.
 
 ### Post Processing
 
@@ -579,7 +667,7 @@ we instead work out how the depth changes along the surface, and compare each te
 ### What Casts Shadows
 
 - Opaque and cutout objects cast shadows, using the texture of the material for the latter
-- Transparent objects, water, billboards and particles do not
+- Transparent objects (which includes everything with a [custom shader](#custom-material-shaders)), billboards and particles do not
 - Every instance has a `CastsShadows` flag (see `GpuInstanceFlags`), which is on by default. Pass `castsShadows: false` to `CreateRenderable` to turn it off
 - Shadows are drawn with the same level of detail that the camera uses, otherwise objects would cast shadows on themselves
 
@@ -587,7 +675,7 @@ we instead work out how the depth changes along the surface, and compare each te
 
 These core buffers are used throughout Nebula. A subset of these are passed to the graphics shader via a root constant.
 
-The vertices, vertex positions, indices, bone matrices, instances, and almost everything that is written while culling (the visible instances, visible counts, draw groups, draw arguments and draw ids) are sparse buffers. We reserve the full size for them (see [Technical Limits](#technical-limits)), but GPU memory is only added in chunks of 1 MB once that part is needed. Most scenes only use a small part of these buffers, so this saves well over 400 MB without having to lower the limits. Memory that has been added is kept, even if the meshes or instances that needed it are gone.
+The vertices, vertex positions, indices, bone matrices, material parameters, instances, and almost everything that is written while culling (the visible instances, visible counts, draw groups, draw arguments and draw ids) are sparse buffers. We reserve the full size for them (see [Technical Limits](#technical-limits)), but GPU memory is only added in chunks of 1 MB once that part is needed. Most scenes only use a small part of these buffers, so this saves well over 400 MB without having to lower the limits. Memory that has been added is kept, even if the meshes or instances that needed it are gone.
 
 ### Meshes
 
@@ -634,6 +722,11 @@ Spot lights use the same buffer once the shadows of the sun have been drawn. We 
 ### Materials
 
 PBR based material properties. Textures and samplers are referenced by their descriptor index.
+
+### Material Parameters
+
+What was passed to `SetParameters` for materials with a [custom shader](#custom-material-shaders), at the same index as the material. We first had these 64 bytes as part of the material, but every pixel reads its material and the larger struct made the color pass up to 28% slower,
+even in scenes that didn't use any custom shaders.
 
 ### Lights
 
@@ -1314,7 +1407,7 @@ that have changed (or have different options) are cooked again. A change to the 
 
 There are a few things to keep in mind:
 
-- Create all of your pipelines within `IApp.Initialize`. A shader which is only loaded later on will not be cooked, and the published game will throw an exception with its name.
+- Create all of your pipelines, effects and material shaders within `IApp.Initialize`. A shader which is only loaded later on will not be cooked, and the published game will throw an exception with its name.
 - All textures, models and fonts within `Assets` are cooked, even if nothing is using them. It's worth removing any you don't need.
 - Setting `"cook": false` for a file in `assets.json` publishes the original, which is then loaded the same way as in a development build. Doing this for a model will also publish Assimp.
 - Set `CookAssets` to `false` within your project file to turn this off entirely. The source files and the shader compiler are published instead.
@@ -1419,7 +1512,7 @@ var bricks = engine.Assets.Add(new PbrMaterial(engine, "bricks")
 ```
 
 A new material is white, without any textures, so you only have to set what is different. `Sampler` changes how all of its textures are sampled, and each texture also has a sampler of its own. Set `IsUnlit` for anything that should not be affected by lights, such as a sign that
-glows or a sky.
+glows or a sky. To draw it in a completely different way, give it a [shader of its own](#custom-material-shaders).
 
 ### Hot Reloading
 
