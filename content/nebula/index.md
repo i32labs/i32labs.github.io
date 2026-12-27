@@ -149,6 +149,8 @@ Double sided transparent objects are drawn twice, first the back faces and then 
 Water changes with the depth of what is below it, so it needs to read the depth of the scene while being drawn. A pass can't read the depth that it is also writing to, so when any visible object needs this we finish the color pass
 first and resolve the depth, and then draw all transparent objects in a pass of their own. They have to stay together, as otherwise they would not be blended in the right order. Scenes without any of these skip this entirely.
 
+Surfaces that bend light (such as water and solid glass) also need the color of what is behind them. For these we keep a copy of the color pass, which is only made while one of them is visible. This copy only has what is solid, as the transparent objects are drawn after it.
+
 ### Cameras
 
 What is on the screen comes from the entity with a `Camera3D`. Give it a `Transform3D` and a `Projection` as well, by default it has perspective. The aspect ratio is updated by the renderer before each frame, so you can create a camera or replace its projection at any time.
@@ -321,11 +323,14 @@ These are available in your shader:
 | `resources.getParameters<T>(input.materialIndex)` | The struct from `SetParameters`, which can be up to 64 bytes. The fields have to be the same and in the same order |
 | `createSurface` & `getLighting` | The same lighting as any other material, with shadows and all of the lights that reach it |
 | `getRayBehind(input)` | The way from the surface to what is solid behind it. This is what makes foam, soft edges and deeper water possible |
+| `getBentPixel(input, offset)` | For surfaces that bend light, the pixel to use for what is behind them. The offset is how far to the side it looks, in world units. Anything in front of the surface is never used |
+| `getColorBehind(pixel)` | The color of what is solid at that pixel. `getRayBehind` can also take a pixel, so that the depth matches the color |
 | `scene.time` | For anything that moves |
 
-There are two settings, both are off by default:
+There are three settings, all of them are off by default:
 
 - `ReadsDepth` is needed for `getRayBehind`. It moves all transparent objects to [a pass of their own](#reading-depth) while one of these is visible, so leave it off if you don't need the depth.
+- `ReadsColor` is needed for `getColorBehind`, and includes `ReadsDepth`. It makes a copy of the screen while one of these is visible, which takes around 0.04 ms at 1080p on our test machine.
 - `WritesDepth` is for surfaces that hide most of what is behind them, such as water. Effects such as fog and SSAO will then use the surface instead of what is behind it. Nothing else transparent is visible through it, so these are drawn before the other transparent objects.
 
 There are a few more things to keep in mind:
@@ -334,9 +339,10 @@ There are a few more things to keep in mind:
 - Create your shaders within `IApp.Initialize`, as [published games](#published-games) only include those that exist by then. Changes are picked up while the game is running in development builds.
 - Many materials can share the same shader, each with its own parameters.
 - Only static and skinned meshes are supported. Other mesh types are drawn as if there was no shader.
-- You can read the depth of what is behind the surface, but not its color. This means that refraction is not possible yet, as it needs a copy of the screen.
+- When using `getColorBehind` your shader draws what is behind the surface itself, so return an alpha of 1. Otherwise it would be visible twice.
+- Only what is solid and on the screen can be seen through a surface that bends light. Other transparent objects behind it will be missing, and nothing outside of the screen can be shown.
 
-The Materials scene in the playground has stylised water next to the water of the engine, if you'd like to see a larger example.
+The Materials scene in the playground has stylised water next to the water of the engine, along with balls of solid glass, if you'd like to see some larger examples.
 
 ### Post Processing
 
