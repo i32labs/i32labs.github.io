@@ -347,6 +347,7 @@ There are a few more things to keep in mind:
 - The color has to be multiplied by the alpha already (premultiplied). An alpha of 0 with a color adds light, which works well for glowing things.
 - Create your shaders within `IApp.Initialize`, as [published games](#published-games) only include those that exist by then. Changes are picked up while the game is running in development builds.
 - Many materials can share the same shader, each with its own parameters.
+- Watch out for `pow` with a negative number and dividing by zero, as the result is not a number and shows up as a black pixel. The dot product of two normalized vectors can be slightly more than 1, so use `saturate` before something like `pow(1.0 - facing, 3.0)`. Bloom ignores these pixels, otherwise a single one would turn into a large black square.
 - Only static and skinned meshes are supported. Other mesh types are drawn as if there was no shader.
 - When using `getColorBehind` your shader draws what is behind the surface itself, so return an alpha of 1. Otherwise it would be visible twice.
 - Only what is solid and on the screen can be seen through a surface that bends light. Other transparent objects behind it will be missing, and what is outside of the screen is a mirror image of what is on it.
