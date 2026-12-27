@@ -149,6 +149,25 @@ Double sided transparent objects are drawn twice, first the back faces and then 
 Water changes with the depth of what is below it, so it needs to read the depth of the scene while being drawn. When there is water in the scene we finish the color pass first and resolve the depth, and draw the water in a pass
 of its own. Transparent objects move to this pass as well, so that they are still blended with the water behind them. Scenes without any water skip this entirely.
 
+### Orthographic Cameras
+
+The projection of a camera is either a `PerspectiveProjection` or an `OrthographicProjection`. The latter shows everything at the same size no matter how far away it is, which is what you want for a map or an isometric game:
+
+```csharp
+Projection.Orthographic(new OrthographicProjection { Height = 20f })
+```
+
+`Height` is how much of the world is visible from top to bottom in world units, and the width follows from the size of the window. Moving the camera closer makes nothing larger, so change the height to zoom instead (`CameraController` does this for you). The
+position of the camera still matters, as anything behind it is not drawn. Place it far enough away for everything to be in front of it.
+
+A few parts of the renderer work differently without perspective:
+
+- Levels of detail only depend on the size of an object and `Height`, as the distance has no influence on the size on screen
+- The shadow cascades all cover the same distance. With perspective the closest ones are much shorter, as that is where shadows need the most detail
+- The camera looks in the same direction everywhere, so the sky behind the scene is a single color
+
+A camera can also look straight down. There is no up in the world to turn the image by in this case, so the yaw of the camera decides what is at the top of the screen.
+
 ### Automatic Instancing
 
 Objects that look the same are drawn with a single instanced draw. There is nothing to set up for this: add entities with a `Renderable` as usual, and the engine finds out which of them can be drawn together.
@@ -260,6 +279,19 @@ as long as nothing still needs what was in it before. This includes `SceneColor`
 - **Names are unique:** Adding two effects with the same name will throw, as the name is how other effects find the output.
 - **The last effect has no texture:** It draws directly to the window, so its `OutputTexture` is `null`.
 
+#### Turning Effects On & Off
+
+An effect can be turned off at any time, for a setting or because only some of your scenes use it:
+
+```csharp
+sceneRenderer.PostProcessing.SetEnabled(fog, false);
+```
+
+It is then skipped entirely and costs nothing on the GPU. Any effect that reads its output gets its first input instead, so the rest of the chain does not have to know about it. This is why the first value of the `Inputs` enum should be the image that an effect
+changes. Effects such as `SSAOEffect` don't change an image but create something new, turn these off together with whatever reads them.
+
+The last effect that is on draws to the window. This allows for alternatives, add both `HDREffect` and `RetroEffect` with the same input and only turn on one of them.
+
 #### Custom Effects
 
 To write your own effect, inherit from `PostProcessEffect<TInputs, TParam>`. `TInputs` is an enum with the textures it reads, and `TParam` is a struct that is passed to the shader. This one makes the corners of the image darker:
@@ -349,6 +381,7 @@ It can then be added to the chain like any other effect. There are a few things 
 
 - `RebuildParams` is only called when `AreParamsDirty` is set, so set it whenever a setting changes. The chain does this for you if the textures are different, such as after resizing the window.
 - If your effect uses depth or normals, return `true` for `IsForSurfaces` so particles are drawn after it.
+- To turn depth into a distance, override `SetProjection` and pass `M33` and `M43` of the projection to the shader, along with whether `M44` is 0 (which means that it has perspective). `getViewDistance` in `core.slang` does the rest, for both kinds of cameras.
 - Override `DrawDebugUI` to show settings in the debug view.
 - If you need textures of your own (such as for blurring in multiple passes), override `ProcessToTarget`, `OnWindowResize` and `Destroy`. `BloomEffect` is a good example of this.
 
