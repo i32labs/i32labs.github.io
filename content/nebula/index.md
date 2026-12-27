@@ -918,12 +918,53 @@ Position, rotation and scale of each bone are blended on their own and only then
 
 The whole skeleton always plays the same clips. There are no masks yet (such as waving while running), and no blending by a value such as the speed of a character.
 
+## Input
+
+`Input` has the keys and mouse buttons. It's updated once at the start of each frame, so everything within a frame sees the same:
+
+```csharp
+// Once for each press
+if (Input.WasPressed(VirtualKey.Space)) character.Jump();
+
+// For as long as it's held
+if (Input.IsDown(VirtualKey.LeftButton)) Shoot();
+
+// -1, 0 or 1
+vehicle.Steering = Input.GetAxis(VirtualKey.A, VirtualKey.D);
+```
+
+There is also `WasReleased`. A key can be pressed and let go within a single frame, which happens more than you would think when a game runs at 30 FPS. In this case `WasPressed` and `WasReleased` are both true and `IsDown` is false, so use `WasPressed` for anything that must not be missed.
+
+All keys are up while the input is meant for something else: another app, a text field or the debug windows. If a key is still held afterwards then `IsDown` is true again, but it doesn't count as a new press. Otherwise closing a text field with Enter would also use whatever else is on that key.
+
+### Key Bindings
+
+Every method takes a `KeyBinding`, which is a key with an optional alternative. A `VirtualKey` is converted to one by itself. Keep these in your settings if players should be able to change them:
+
+```csharp
+var forward = new KeyBinding(VirtualKey.W, VirtualKey.Up);
+
+if (Input.IsDown(forward)) Accelerate();
+```
+
+`FirstPersonController` and `CameraController` have their bindings in `Keys`. A binding of `VirtualKey.None` turns something off:
+
+```csharp
+ref var controller = ref camera.Get<FirstPersonController>();
+
+controller.Keys = controller.Keys with { Jump = VirtualKey.RightButton, Run = VirtualKey.None };
+```
+
+A `VirtualKey` is what a key means and not where it is, so WASD is in a different place on a French keyboard. This is one more reason to let players change them.
+
+Gamepads are not supported yet.
+
 ## Window & Text Input
 
 `engine.Window.ToggleFullscreen` switches between a window and covering the whole display, Alt+Enter does the same in every game. This is always borderless and never exclusive fullscreen, so switching to another app is instant and the resolution of the display doesn't change.
 
-`engine.KeyUp` is about the keys themselves, which is what you want for controls. It doesn't know what is written on them, as this depends on the keyboard layout. For text there is `engine.TextInput`, which is called with each character while `IsTextInputActive` is set. All keys are up for
-`Keyboard` in the meantime, so the player doesn't walk away while typing a W.
+[`Input`](#input) is about the keys themselves, which is what you want for controls. It doesn't know which character they type, as this also depends on Shift and other keys. For text there is `engine.TextInput`, which is called with each character while `IsTextInputActive` is set. All keys are up for
+`Input` in the meantime, so the player doesn't walk away while typing a W.
 
 `TextField` is a control for this, similar to `Button` and `Toggle`. It keeps the text and draws it, while your game decides when it's active:
 
