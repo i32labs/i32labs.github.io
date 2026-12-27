@@ -50,6 +50,7 @@ The below table describes the technical limits of Nebula, you will most likely e
 | Instances | 262,144 | All of them can be visible at once, and GPU memory is only used for those that exist. Those that share a mesh and material are drawn together |
 | Skinned Instances | 1,024 | Up to 256 bones each |
 | Materials | 65,536 | |
+| Material Shaders | 65,536 | Each one has 4 pipelines that are compiled when the game starts, so in practice the loading time is what limits this. Materials can share a shader, with up to 64 bytes of parameters each |
 | Mesh Types | 32 | Each mesh type has 4 pipelines per pass (128 in total), one for each combination of cutout and double sided materials |
 | Lights | 1,024 | One is reserved for the sun. Pixels only check the lights that reach their part of the view, so many small lights are a lot cheaper than large ones |
 | Sun Shadow Cascades | 4 | 2048 x 2048 each |
@@ -262,13 +263,20 @@ The water that comes with the engine is one of these as well. It used to be hard
 ```csharp
 var water = engine.Assets.Add(MaterialShader.CreateWater(engine));
 
-var lake = engine.Assets.Add(new PbrMaterial(engine, "lake")
+var material = new PbrMaterial(engine, "lake")
 {
     Shader = water,
     DiffuseColor = new Vector4(0.02f, 0.16f, 0.2f, 0.7f), // The alpha is how much is hidden after one meter
     Roughness = 0.1f,
-});
+};
+
+material.SetParameters(new WaterParams { FoamDepth = 0.3f });
+
+var lake = engine.Assets.Add(material);
 ```
+
+There is foam wherever the water is not as deep as `FoamDepth`, such as along the shore and around anything that floats. It only knows how deep the water is along the view, so there is no foam on the far side of an object with steep
+sides. Foam is off by default, as water like a glass of it or a clean pool does not have any.
 
 To write your own, create a `MaterialShader` with the path to your file. This one is a force field that glows where it touches something:
 
@@ -324,6 +332,7 @@ These are available in your shader:
 | `createSurface` & `getLighting` | The same lighting as any other material, with shadows and all of the lights that reach it |
 | `getRayBehind(input)` | The way from the surface to what is solid behind it. This is what makes foam, soft edges and deeper water possible |
 | `getBentPixel(input, offset)` | For surfaces that bend light, the pixel to use for what is behind them. The offset is how far to the side it looks, in world units. Anything in front of the surface is never used |
+| `getPixelBelowWater(input, flatNormal, normal)` | The same for water, where the difference between the two normals is how much the ripples bend what is below. Can be used instead of `getBentPixel` |
 | `getColorBehind(pixel)` | The color of what is solid at that pixel. `getRayBehind` can also take a pixel, so that the depth matches the color |
 | `scene.time` | For anything that moves |
 
@@ -341,9 +350,9 @@ There are a few more things to keep in mind:
 - Only static and skinned meshes are supported. Other mesh types are drawn as if there was no shader.
 - When using `getColorBehind` your shader draws what is behind the surface itself, so return an alpha of 1. Otherwise it would be visible twice.
 - Only what is solid and on the screen can be seen through a surface that bends light. Other transparent objects behind it will be missing, and what is outside of the screen is a mirror image of what is on it.
-- The offset for `getBentPixel` should get smaller for things right behind the surface, otherwise objects that go through it look torn apart. The depth at the bent pixel can be a lot smaller than the one at your own pixel, so our water looks up the depth again after bending, and bends less if needed.
+- The offset for `getBentPixel` should get smaller for things right behind the surface, otherwise objects that go through it look torn apart. The depth at the bent pixel can be a lot smaller than the one at your own pixel, so `getPixelBelowWater` looks up the depth again after bending, and bends less if needed.
 
-The Materials scene in the playground has stylised water next to the water of the engine, along with balls of solid glass, if you'd like to see some larger examples.
+The Materials scene in the playground has stylised water next to the water of the engine, along with balls of solid glass and a larger version of the force field, if you'd like to see some larger examples.
 
 ### Post Processing
 
