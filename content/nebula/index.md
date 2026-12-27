@@ -432,7 +432,7 @@ stand out from the sky behind them. Particles have their own fog, which does the
 
 `LensFlareEffect` draws a flare around the sun, for as much of the sun as is visible. It needs a `Sky` and a directional light. What it looks like is up to the `Style`, there are two to start with:
 
-- `LensFlareStyle.Realistic` (the default) is a soft glare with faint rays, there is hardly any sign of a lens.
+- `LensFlareStyle.Realistic` (the default) is a soft glare with hardly visible rays, there is hardly any sign of a lens.
 - `LensFlareStyle.Stylised` has flat shapes with hard edges, a star around the sun and a line of hexagons.
 
 A style is a record, so you can start with one of them and only change what you need:
@@ -444,25 +444,33 @@ effects.Add(new LensFlareEffect(engine)
 });
 ```
 
-If you need something that a style can't do, pass your own shader to the constructor. By including `flare.slang` you get the position of the sun and how much of its light is visible, so you only need to draw the flare. This one draws rings around the sun:
+If you need something that a style can't do, pass your own shader to the constructor. By including `flare.slang` you get how much light of the sun is visible and where it is, so you only need to draw the flare. This one draws rings around the sun:
 
 ```slang
 #include "Nebula/Shaders/PostProcessing/flare.slang"
 
 [shader("fragment")]
 float4 fragmentMain(VertexQuadOutput input) : SV_Target {
-    let offset = getCentered(input.uv0) - getCentered(params.sunPosition);
+    let sun = getVisibleSun();
+    let offset = getCentered(input.uv0) - sun.position;
 
     // Rings around the sun, that get weaker further away
     let distance = length(offset);
     let rings = step(0.5, frac(distance * 12.0)) * saturate(1.0 - distance * 2.0);
 
-    return getSceneColor(input) + float4(getVisibleLight() * rings * 0.3, 0.0);
+    return getSceneColor(input) + float4(sun.color * rings * 0.3, 0.0);
 }
 ```
 
-How much of the sun is visible is the same for the whole screen, so we only work it out once per frame and draw it to a texture with a single pixel. It takes 32 samples within the disc of the sun, and checks if there is anything in front of it. Smoke has no depth,
+How much of the sun is visible is the same for the whole screen, so we only work it out once per frame and draw it to a texture with two pixels. The first one takes 32 samples within the disc of the sun, and checks if there is anything in front of it. Smoke has no depth,
 so the color is compared to how bright the sun should be as well. The result is blended with the one from the last frame, otherwise the flare would flicker when the sun is behind leaves.
+
+The sun is small, so with only this the flare would be gone in an instant once the sun moves behind a mountain. In reality the sky around the sun is very bright as well. That's what the second pixel is for, it takes another 32 samples of the sky around the sun. The glare uses this one (`getVisibleGlow` in a shader),
+so it already gets weaker when the sun comes close to a mountain, and some of it is left for a while after the sun is gone. The rays and reflections need a small bright light, so they only use the sun itself.
+
+Both also store the middle of what is visible. When the sun is half behind a mountain, the flare comes from the half that we can see and not from a point behind the rock.
+
+If you have a day and night cycle, only turn off the light once the sun is fully below the horizon. The brightness of the sun in the sky and its flare come from the light, so otherwise the sun would fade out before it has set.
 
 This only knows about what is on the screen, so the flare fades out when the sun leaves it. There is also no flare with an orthographic camera, as the sun is in the same direction everywhere.
 
