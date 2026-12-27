@@ -149,6 +149,19 @@ Double sided transparent objects are drawn twice, first the back faces and then 
 Water changes with the depth of what is below it, so it needs to read the depth of the scene while being drawn. When there is water in the scene we finish the color pass first and resolve the depth, and draw the water in a pass
 of its own. Transparent objects move to this pass as well, so that they are still blended with the water behind them. Scenes without any water skip this entirely.
 
+### Cameras
+
+What is on the screen comes from the entity with a `Camera3D`, `Projection`, `Transform3D` and `Frustum`. The aspect ratio is updated by the renderer before each frame, so you can create a camera or replace its projection at any time.
+
+The camera isn't always where its entity is. In first person the entity is at the feet of the player, and an orbit camera is some distance away from what it looks at. Use `GetPosition` when you need to know where it looks from, such as for a ray cast:
+
+```csharp
+ref var camera = ref entity.Get<Camera3D>();
+var origin = camera.GetPosition(entity.Get<Transform3D>());
+
+if (engine.Physics.CastRay(origin, camera.GetForwardDirection(), maxDistance: 3f, out var hit)) Use(hit.Entity);
+```
+
 ### Orthographic Cameras
 
 The projection of a camera is either a `PerspectiveProjection` or an `OrthographicProjection`. The latter shows everything at the same size no matter how far away it is, which is what you want for a map or an isometric game:
@@ -338,7 +351,7 @@ public sealed class VignetteEffect : PostProcessEffect<VignetteEffect.Inputs, Vi
     }
 
     private sealed class VignettePipeline(IGraphicsContext graphicsContext, ILogger logger, GpuTextureFormat format)
-        : SlangRenderPipeline(graphicsContext, logger, "Vignette", System.IO.Path.Combine(AppContext.BaseDirectory, "Assets/Shaders/vignette.slang"), "vertexMain", "fragmentMain")
+        : SlangRenderPipeline(graphicsContext, logger, "Vignette", "Assets/Shaders/vignette.slang", "vertexMain", "fragmentMain")
     {
         protected override GpuRenderPipeline CreatePipeline(IGraphicsContext graphicsContext, GpuShaderModule vertexShader, GpuShaderModule? fragmentShader) =>
             graphicsContext.CreateRenderPipeline(new GpuRenderPipelineInfo
@@ -651,6 +664,8 @@ All spot lights share a single shadow map atlas (4096 x 4096 by default, see `Li
 
 Per frame data such as the camera matrices, camera position, time, ambient light and sky colors. This is a constant buffer that is bound as a CBV, instead of being passed via the root constant.
 
+The ambient light is what reaches a surface even if no light shines on it. Set it with `AmbientColor` and `AmbientIntensity` on the `SceneRenderer`.
+
 ### Bone Matrices
 
 Bone transforms for skinning. Each skinned instance has space for 256 matrices, with the instance pointing towards the first one.
@@ -795,18 +810,18 @@ A `PhysicsShape` can be a box, sphere, cylinder, capsule, mesh or height field. 
 
 ### Ray Casts
 
-`PhysicsWorld` is a uniform, and finds what is in a direction with `CastRay`:
+`engine.Physics` finds what is in a direction with `CastRay`:
 
 ```csharp
-var physics = world.UniformProvider.GetUniform<PhysicsWorld>();
-
-if (physics.CastRay(origin, direction, maxDistance: 200f, out var hit) && hit.Entity.Has<Health>())
+if (engine.Physics.CastRay(origin, direction, maxDistance: 200f, out var hit) && hit.Entity.Has<Health>())
 {
     hit.Entity.Get<Health>().CurrentAmount -= 10;
 }
 ```
 
 This only finds the closest entity with a `PhysicsBody`. A `CharacterController` is not a body, so rays go through characters. They go through triggers as well.
+
+The engine also has `Audio`, `Network` and `Time`. Components don't have the engine, but all of these are uniforms as well. Ask for them in the update of your component, or get them in `Init` with `self.World.UniformProvider.GetUniform<PhysicsWorld>()`.
 
 ### Collisions & Triggers
 
@@ -1092,8 +1107,9 @@ The loading screen is entirely optional. Handles can be used before their asset 
 - **Audio Players** will start their sound from the beginning once it has loaded
 - **Particle Emitters** will start once their texture has loaded
 - **UI** will leave out images, and use the default font for any text
+- **Sounds** played with `engine.Audio.Play` or `PlayAt` are skipped. These are for short sounds such as a footstep, where being late would be worse than not hearing it
 
-This does not apply when you need the asset itself. For example: `AudioManager.Play`, `InstantiateScene` or creating a `PhysicsShape` from a mesh all require the asset to have loaded,
+This does not apply when you need the asset itself. For example: `InstantiateScene` or creating a `PhysicsShape` from a mesh all require the asset to have loaded,
 so you'll need to check for this first.
 
 When running headless nothing is loaded in the background. This is to ensure every run gives the same result.
@@ -1332,7 +1348,9 @@ There are a few cases where the new version isn't picked up straight away:
 - **Physics**: Bodies created from a mesh will keep their previous shape
 - **Audio**: Sounds which are already playing will continue to use the previous version
 
-By default this uses the files in the working directory. Two environment variables make it work on the source files instead, both can be set in `launchSettings.json` (relative to the output folder):
+Paths such as `Assets/Models/house.glb` are relative to the folder of the app. We don't use the working directory, as this depends on how the app was started. A shortcut or a terminal could be in any other folder, and then nothing would be found.
+
+This means that hot reloading looks at the copies in the output folder by default. Two environment variables make it work on the source files instead, both can be set in `launchSettings.json` (relative to the output folder):
 
 - `NEBULA_ASSETS_PATH`: The project folder, which contains `Assets`.
 - `NEBULA_ENGINE_PATH`: The root of the Nebula repository, for the shaders of the engine itself.
