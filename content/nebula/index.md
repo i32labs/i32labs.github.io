@@ -340,7 +340,8 @@ There are a few more things to keep in mind:
 - Many materials can share the same shader, each with its own parameters.
 - Only static and skinned meshes are supported. Other mesh types are drawn as if there was no shader.
 - When using `getColorBehind` your shader draws what is behind the surface itself, so return an alpha of 1. Otherwise it would be visible twice.
-- Only what is solid and on the screen can be seen through a surface that bends light. Other transparent objects behind it will be missing, and nothing outside of the screen can be shown.
+- Only what is solid and on the screen can be seen through a surface that bends light. Other transparent objects behind it will be missing, and what is outside of the screen is a mirror image of what is on it.
+- The offset for `getBentPixel` should get smaller for things right behind the surface, otherwise objects that go through it look torn apart. The depth at the bent pixel can be a lot smaller than the one at your own pixel, so our water looks up the depth again after bending, and bends less if needed.
 
 The Materials scene in the playground has stylised water next to the water of the engine, along with balls of solid glass, if you'd like to see some larger examples.
 
