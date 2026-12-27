@@ -368,6 +368,7 @@ var effects = sceneRenderer.PostProcessing;
 effects.AddAmbientOcclusion(engine);
 var fog = effects.Add(new FogEffect(engine) { Distance = 200f });
 effects.Add(new BloomEffect(engine));
+effects.Add(new LensFlareEffect(engine));
 effects.Add(new HDREffect(engine));
 ```
 
@@ -393,8 +394,9 @@ These effects are included, listed in the order they should be added:
 | `SSAOEffect` | Screen space ambient occlusion, finds corners and creases using the depth and normals of the scene |
 | `BilateralFilterEffect` | A blur that keeps edges. This removes the noise from ambient occlusion |
 | `SSAOCombineEffect` | Darkens the scene with the ambient occlusion. `AddAmbientOcclusion` adds all three of these |
-| `FogEffect` | Fades the scene into a color with distance |
+| `FogEffect` | Fades the scene into a color with distance, and glows towards the sun |
 | `BloomEffect` | Makes bright areas glow. This has to come before `HDREffect`, as there is nothing brighter than white afterwards |
+| `LensFlareEffect` | Glare, rays and lens reflections around the sun. This comes after `BloomEffect`, otherwise the flare itself would glow |
 | `HDREffect` | Maps the scene to colors that a display can show |
 | `RetroEffect` | An alternative to `HDREffect` with a retro look |
 
@@ -420,6 +422,49 @@ It is then skipped entirely and costs nothing on the GPU. Any effect that reads 
 changes. Effects such as `SSAOEffect` don't change an image but create something new, turn these off together with whatever reads them.
 
 The last effect that is on draws to the window. This allows for alternatives, add both `HDREffect` and `RetroEffect` and only turn on one of them.
+
+#### Sun & Fog
+
+The sky is brighter around the sun, as the air spreads some of its light (`SunGlow` of the `Sky`). Fog is the same air, so `FogEffect` adds the same glow to its color when looking towards the sun. If it didn't, distant mountains in front of the sun would
+stand out from the sky behind them. Particles have their own fog, which does the same. You only need to set the `Color` of the fog to the `HorizonColor` of the sky, the rest comes from the sun in your scene.
+
+#### Lens Flares
+
+`LensFlareEffect` draws a flare around the sun, for as much of the sun as is visible. It needs a `Sky` and a directional light. What it looks like is up to the `Style`, there are two to start with:
+
+- `LensFlareStyle.Realistic` (the default) is a soft glare with faint rays, there is hardly any sign of a lens.
+- `LensFlareStyle.Stylised` has flat shapes with hard edges, a star around the sun and a line of hexagons.
+
+A style is a record, so you can start with one of them and only change what you need:
+
+```csharp
+effects.Add(new LensFlareEffect(engine)
+{
+    Style = LensFlareStyle.Realistic with { Streak = 0.5f, Ghosts = 0.05f, GhostSides = 6 },
+});
+```
+
+If you need something that a style can't do, pass your own shader to the constructor. By including `flare.slang` you get the position of the sun and how much of its light is visible, so you only need to draw the flare. This one draws rings around the sun:
+
+```slang
+#include "Nebula/Shaders/PostProcessing/flare.slang"
+
+[shader("fragment")]
+float4 fragmentMain(VertexQuadOutput input) : SV_Target {
+    let offset = getCentered(input.uv0) - getCentered(params.sunPosition);
+
+    // Rings around the sun, that get weaker further away
+    let distance = length(offset);
+    let rings = step(0.5, frac(distance * 12.0)) * saturate(1.0 - distance * 2.0);
+
+    return getSceneColor(input) + float4(getVisibleLight() * rings * 0.3, 0.0);
+}
+```
+
+How much of the sun is visible is the same for the whole screen, so we only work it out once per frame and draw it to a texture with a single pixel. It takes 32 samples within the disc of the sun, and checks if there is anything in front of it. Smoke has no depth,
+so the color is compared to how bright the sun should be as well. The result is blended with the one from the last frame, otherwise the flare would flicker when the sun is behind leaves.
+
+This only knows about what is on the screen, so the flare fades out when the sun leaves it. There is also no flare with an orthographic camera, as the sun is in the same direction everywhere.
 
 #### Custom Effects
 
@@ -493,6 +538,7 @@ It can then be added to the chain like any other effect. There are a few things 
 - `RebuildParams` is only called when `AreParamsDirty` is set, so set it whenever a setting changes. The chain does this for you if the textures are different, such as after resizing the window.
 - If your effect uses depth or normals, return `true` for `IsForSurfaces` so particles are drawn after it.
 - To turn depth into a distance, override `SetProjection` and pass `M33` and `M43` of the projection to the shader, along with whether `M44` is 0 (which means that it has perspective). `getViewDistance` in `core.slang` does the rest, for both kinds of cameras.
+- If your effect depends on the sun, override `SetSun`. It's called every frame with the direction of the sun relative to the camera, its light, and how large it is. `TryGetScreenPosition` turns this into a position on the screen.
 - Override `DrawDebugUI` to show settings in the debug view.
 - If you need textures of your own (such as for blurring in multiple passes), override `ProcessToTarget`, `OnWindowResize` and `Destroy`. `BloomEffect` is a good example of this.
 
