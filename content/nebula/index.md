@@ -885,6 +885,34 @@ A few things to look out for:
 - **Center of mass**: Vehicles fall over easily if their weight is in the middle of the shape. Use `WithCenterOfMassOffset` on the shape to move it down, as engines and wheels are at the bottom in real ones too.
 - **Moving it**: Use `PhysicsBody.Teleport` to place a vehicle somewhere else, changing its transform has no effect as physics owns it.
 
+## Window & Text Input
+
+`engine.Window.ToggleFullscreen` switches between a window and covering the whole display, Alt+Enter does the same in every game. This is always borderless and never exclusive fullscreen, so switching to another app is instant and the resolution of the display doesn't change.
+
+`engine.KeyUp` is about the keys themselves, which is what you want for controls. It doesn't know what is written on them, as this depends on the keyboard layout. For text there is `engine.TextInput`, which is called with each character while `IsTextInputActive` is set. All keys are up for
+`Keyboard` in the meantime, so the player doesn't walk away while typing a W.
+
+`TextField` is a control for this, similar to `Button` and `Toggle`. It keeps the text and draws it, while your game decides when it's active:
+
+```csharp
+private readonly TextField _name = new(maxLength: 32);
+
+public void Initialize(NebulaEngine engine)
+{
+    engine.TextInput += (_, character) => _name.Type(character);
+}
+
+public void Update(NebulaEngine engine, float deltaTime)
+{
+    engine.IsTextInputActive = _name.IsActive;
+}
+
+// Within your Clay layout
+if (_name.Create(Clay.Id("Name"u8), "Your name"u8, new())) _name.IsActive = true;
+```
+
+The default font only contains the characters of ASCII, so `TextField` ignores all others for now.
+
 ## Assets
 
 ### Classes & Types
@@ -1024,6 +1052,20 @@ is fine for anything you always need. Both of these also work while an asset is 
 
 Audio players, animation players and particle emitters do not hold references of their own. Their sounds, animations and textures are plain values, so that you can swap an animation or texture at any time
 without having to think about references. Make sure to keep the assets they use loaded for as long as they are around.
+
+### Assets That Fail To Load
+
+When a file is missing or damaged we log the reason, and continue with something that is easy to spot. A game that is a bit broken is a lot easier to work on than one that doesn't start:
+
+| Asset | Shown instead |
+|---|---|
+| Texture | A pink and black pattern (`GpuTexture.Missing`) |
+| Mesh, Skinned Model | A box with sides of 1 unit (`Mesh.Missing`). This has the material and scale of the object, so it can be very small if your model was made in centimeters |
+| Font | The default font |
+
+Everything else is left out, a missing sound is silent and a missing animation doesn't play. Use `GetState` to find out if an asset has failed, or `FailedCount` of an `AssetGroup` for many of them.
+
+This is different when publishing, as a damaged file will stop the build. It's better to find out about these before your players do.
 
 ### Asset Options
 
