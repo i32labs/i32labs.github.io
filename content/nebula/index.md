@@ -441,6 +441,8 @@ By default this is low for integrated GPUs and high for everything else. Set `Qu
 
 We only have three steps on purpose. Each combination of settings has to look good and be tested, which is not possible if all of them can be changed on their own. What a game can choose freely are the effects, see [Turning Effects On & Off](#turning-effects-on--off).
 
+The exception is `engine.IsMultisampled`, which turns off multisampling no matter the quality. Use this for anything flat such as a 2D game made of images, as there are no edges to make smooth. Without it we also draw directly to the depth texture that effects read, so there is no copy to make at the end of the color pass. A copy is only needed while something [reads the depth](#reading-depth) as it is drawn.
+
 ### Lights
 
 A light is an entity with a `LightComponent`. There are three types of them, each with a method that creates it:
@@ -1811,7 +1813,7 @@ The default font is [Inter](https://rsms.me/inter/), slightly bolder than usual 
 
 Letters such as "AV" are closer together than others, as there would be a gap between them otherwise. This is called kerning, and uses the `kerning` lines of a `.fnt` file if it has any. Our font has none for digits, so that numbers keep their width. Pairs with a space are ignored in every font, because Clay measures words one by one.
 
-The game is blurred behind frost, which `IsFrosted` does for any element with a transparent background. We only blur the finished image once per frame, and not at all while no frost is visible. This means that only the game is behind it and never another element, as we would have to blur everything again for each layer of the UI. Lists and tooltips are nearly opaque because of this: they are mostly on top of panels, and would look like a hole in them.
+The game is blurred behind frost, which `IsFrosted` does for any element with a transparent background. We only blur the finished image once per frame, and not at all while no frost is visible. Only the parts behind frost are blurred, along with enough of what is around them for it to look the same as if we had blurred everything. A small panel is therefore a lot cheaper than one that covers the whole window. This means that only the game is behind it and never another element, as we would have to blur everything again for each layer of the UI. Lists and tooltips are nearly opaque because of this: they are mostly on top of panels, and would look like a hole in them.
 
 ### Clay
 

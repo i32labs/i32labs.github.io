@@ -165,6 +165,7 @@ Opens the window, runs the game and has all other parts of the engine.
 | `GpuTextureFormat SurfaceFormat { get; }` |  |
 | `GpuTextureFormat RenderFormat { get; }` |  |
 | `GraphicsQuality Quality { get; set; }` | How good the scene looks. A change is used from the next frame on, which takes a bit longer than others. |
+| `bool IsMultisampled { get; set; }` | Whether the edges of objects are smooth, with as many samples as the [`NebulaEngine.Quality`](/nebula/api/nebula/#nebulaengine) has. Turn it off for flat pictures, which don't have any edges but still take a lot longer with it. A change is used from the next frame on. |
 | `bool IsWireframe { get; set; }` | Draws only the edges of the triangles in the scene, for debugging. A change takes a bit longer than other frames. |
 | `ushort MultiSampleCount { get; }` |  |
 | `bool IsHeadless { get; }` | If the engine runs without showing a window, see [`EngineConfig.Headless`](/nebula/api/nebula/#engineconfig). |
