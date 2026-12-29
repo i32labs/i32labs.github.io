@@ -70,7 +70,7 @@ What the surface of an object looks like.
 | `Handle<MaterialShader> Shader { get; set; }` | Draws it with another shader, which gets everything that is set here and [`PbrMaterial.SetParameters`](/nebula/api/rendering-materials/#pbrmaterial). It's never solid then, no matter what [`PbrMaterial.AlphaMode`](/nebula/api/rendering-materials/#pbrmaterial) is. The material holds a reference to it for as long as it's assigned. Only for static and skinned meshes, others are drawn without it. |
 | `bool IsUnlit { get; set; }` | Whether it's shown in exactly its own color, no matter how much light there is. |
 | `SamplerType Sampler { get; set; }` | How all of its textures are sampled. Each can also have its own, this gets the one of the diffuse texture. |
-| `void SetParameters<T>(in T parameters)` | Sets what `getParameters` returns in its [`PbrMaterial.Shader`](/nebula/api/rendering-materials/#pbrmaterial), for up to 64 bytes. The struct there needs the same fields in the same order, which is checked during development. |
+| `void SetParameters<T>(in T parameters)` | Sets what `getParameters` returns in its [`PbrMaterial.Shader`](/nebula/api/rendering-materials/#pbrmaterial), for up to 64 bytes. The struct there needs the same fields in the same order, which is checked during development. Types of meshes that a game has added can read them as well, see [`SceneRenderer.RegisterMeshType`](/nebula/api/rendering/#scenerenderer), but that isn't checked. |
 | `void Destroy()` | Releases the material's references to its textures and shader. |
 
 ## WaterParams {#waterparams}

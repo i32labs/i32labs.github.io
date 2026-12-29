@@ -26,7 +26,7 @@ What needs another pipeline for the same type of mesh.
 public enum MeshType : uint
 ```
 
-What the vertices of a mesh look like, which decides the pipelines that draw it. Games can add their own.
+What the vertices of a mesh look like, which decides the pipelines that draw it. Games can add their own with [`SceneRenderer.RegisterMeshType`](/nebula/api/rendering/#scenerenderer).
 
 | Value | Description |
 | -- | -- |
@@ -60,7 +60,7 @@ Knows what each type of mesh is drawn with, in each pass.
 
 | Member | Description |
 | -- | -- |
-| `void RegisterPipeline<TMeshType>(TPass pass, TMeshType meshTypeId, SlangRenderPipeline pipeline, MaterialVariant variant = MaterialVariant.None)` | `variant`: Materials without a pipeline for their variant use the one for none. |
+| `void RegisterPipeline<TMeshType>(TPass pass, TMeshType meshTypeId, SlangRenderPipeline pipeline, MaterialVariant variant = MaterialVariant.None)` | Draws a type of mesh with a pipeline in one of the passes. [`SceneRenderer.RegisterMeshType`](/nebula/api/rendering/#scenerenderer) does this for all of them. `variant`: Materials without a pipeline for their variant use the one for none. |
 | `void Dispose()` |  |
 
 ## SceneRenderer {#scenerenderer}
@@ -84,6 +84,7 @@ Renders every [`Renderable`](/nebula/api/rendering-components/#renderable) in a 
 | `int MaxLightShadows { get; set; }` | How many lights other than the sun can have shadows at once, at most `RenderConstants.MaxLightShadows`. The ones that are the largest on screen are used, see [`LightComponent.CastsShadows`](/nebula/api/rendering-components/#lightcomponent). |
 | `float DetailScale { get; set; }` | How much detail objects have at a distance. Lower values switch to simpler versions of a mesh earlier, and `Single.PositiveInfinity` never does. |
 | `bool ShowShadowCascades { get; set; }` | Gives each shadow cascade another color, for debugging. |
+| `void RegisterMeshType<TVertex, TMeshType>(TMeshType meshType, IVertexProcessor vertexProcessor, string path)` | Adds a type of mesh with vertices of its own, which is then drawn like any other: with all materials, light, shadows and effects. Call this in [`IApp.Initialize`](/nebula/api/nebula/#iapp), before creating or loading any of these meshes. To draw it in a completely different way, add it to the [`VertexLayoutRegistry`](/nebula/api/registry/#vertexlayoutregistry) and give [`SceneRenderer.Pipelines`](/nebula/api/rendering/#scenerenderer) a pipeline for each pass instead. `meshType`: From 3 to 31, as the engine has the ones before. `path`: The shader that says where each vertex is. It has to include `Nebula/Shaders/Scene/mesh.slang`, which explains the rest. |
 | `void Resize(int width, int height)` | Matches the scene textures and effects to the size of the window. |
 | `void LateUpdate(World world, float deltaTime)` | Sends the camera and everything that changed since the last frame to the GPU. Call it from [`IApp.LateUpdate`](/nebula/api/nebula/#iapp), once everything has moved. |
 | `void Render(GpuTexture surfaceTexture, GpuTexture? multiSampleTexture)` | Renders the scene to `surfaceTexture`. `multiSampleTexture`: What to render to before resolving, null when multisampling is off. |

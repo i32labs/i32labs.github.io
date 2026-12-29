@@ -283,26 +283,107 @@ types are defined as an enum with an underlying type of `uint`, the generics are
 
 We only create new variants for something the hardware needs to know upfront, such as which faces to cull. Everything else is a flag on the material which the shader checks. Fewer pipelines means fewer state changes and less to compile.
 
-To render your own type of mesh, register its layout and a pipeline for each pass it should be part of. This has to happen before any meshes of this type are loaded:
+Within a pass, pipelines are drawn in the order they were registered. Billboards always stay last, as they are blended with what is behind them.
+
+### Custom Mesh Types
+
+A vertex of a static mesh is 64 bytes. This has everything that most meshes need, but is a waste for something like a meadow with a million vertices. You may also want to move vertices on the GPU, such as grass in the wind.
+For both of these you can add a mesh type with vertices of your own. They are then drawn like any other mesh, with materials, lights, shadows, instancing and culling.
+
+It takes a vertex, an enum for the type and a processor which knows where the position is:
 
 ```csharp
 public enum MyMeshType : uint
 {
     // 0 to 2 are used by the built-in types
-    Terrain = 3,
+    Grass = 3,
 }
 
-// ...
+[StructLayout(LayoutKind.Sequential)]
+public struct GrassVertex
+{
+    public Vector3 Position;
+    public uint Color;
+}
 
+public sealed class GrassVertexProcessor : IVertexProcessor
+{
+    public uint VertexStride => (uint)Unsafe.SizeOf<GrassVertex>();
+
+    // How far the shader moves the vertices
+    public float MaxMovement => 0.5f;
+
+    public void UnpackPositions(ReadOnlySpan<byte> rawBuffer, Span<Vector4> positions)
+    {
+        var vertices = MemoryMarshal.Cast<byte, GrassVertex>(rawBuffer);
+        for (var i = 0; i < vertices.Length; i++) positions[i] = new Vector4(vertices[i].Position, 1f);
+    }
+}
+```
+
+The shader has a single function, which turns your vertex into one that the engine understands. Everything it returns is in the world, so this is also where the transform of the entity is applied:
+
+```slang
+#include "Nebula/Shaders/Scene/mesh.slang"
+
+struct GrassVertex
+{
+    float3 position;
+    uint color;
+};
+
+MeshVertex getVertex(MeshVertexInput input)
+{
+    let vertex = input.load<GrassVertex>();
+
+    MeshVertex output;
+    output.position = input.instance.toWorld(float4(vertex.position, 1.0)).xyz;
+    output.position.x += 0.3 * vertex.position.y * sin(scene.time * 2.0 + output.position.x);
+
+    output.normal = float3(0.0, 1.0, 0.0);
+    output.tangent = float3(1.0, 0.0, 0.0); // Only for normal maps
+    output.uv0 = float2(0.0);
+    output.color = float4(vertex.color & 0xFF, (vertex.color >> 8) & 0xFF, (vertex.color >> 16) & 0xFF, 255.0) / 255.0;
+
+    return output;
+}
+```
+
+Register the type in `IApp.Initialize`, right after creating the `SceneRenderer`. Published games only contain the shaders of what exists by then. From there it's the same as with any other mesh:
+
+```csharp
+_sceneRenderer.RegisterMeshType<GrassVertex, MyMeshType>(MyMeshType.Grass, new GrassVertexProcessor(), "Assets/Shaders/grass.slang");
+
+var grass = engine.Assets.Add(MeshData.Create("grass", MyMeshType.Grass, vertices, indices));
+engine.World.CreateRenderable("grass", grass, material, Transform3D.Identity);
+```
+
+We could have asked for a vertex shader in each pass instead, but then the depth pre pass, the shadows and the scene all need to agree on where a vertex is. If they are off by the smallest amount there will be holes in the mesh, or a shadow
+that doesn't move. With a single function they can't be different, and your game doesn't need to know how any of our passes work. There are a few things to look out for:
+
+- Always return the same position within a frame. Use `scene.time` for anything that moves, it doesn't change between passes.
+- Set `MaxMovement` when the shader moves vertices. Culling happens before your shader runs, so without this a mesh will disappear while a part of it is still on the screen.
+- `input.getParameters<T>()` returns what was passed to `SetParameters` on the material, such as how strong the wind is. This works with any material, but the fields [aren't checked](#checking-parameters).
+- The size of a vertex has to be a multiple of 4 bytes, as this is what shaders can read.
+- To load your type from model files, implement `PackVertices` as well and set the `type` in your [asset options](#asset-options) to the name in the enum. These also get [levels of detail](#levels-of-detail), while a mesh from `MeshData.Create` only has the triangles you give it.
+- Materials with a [custom shader](#custom-material-shaders) are drawn without it, as these are only compiled for the built-in types.
+- There can be up to 32 mesh types, including the built-in ones. Each one adds 18 pipelines, but only the ones that are used will be created.
+
+The Custom Meshes scene of the playground has a meadow and some flags which share a type with 16 bytes for each vertex.
+
+##### Your Own Pipelines
+
+If you want something to be drawn in a completely different way, register the vertices with the `VertexLayoutRegistry` and add a `SlangRenderPipeline` for each pass it should be part of. This is what `RegisterMeshType` does for you:
+
+```csharp
 var layouts = engine.World.UniformProvider.GetUniform<VertexLayoutRegistry>();
-layouts.Register<TerrainVertex, MyMeshType>(MyMeshType.Terrain);
+layouts.Register<TerrainVertex, MyMeshType>(MyMeshType.Terrain, new TerrainVertexProcessor());
 
 _sceneRenderer.Pipelines.RegisterPipeline(RenderPassType.Pre, MyMeshType.Terrain, new TerrainDepthPipeline(engine, logger));
 _sceneRenderer.Pipelines.RegisterPipeline(RenderPassType.Scene, MyMeshType.Terrain, new TerrainPipeline(engine, logger));
 ```
 
-Materials will use the pipeline without a variant if there isn't one registered for theirs. There can be up to 32 mesh types. To load your type from model files as well,
-pass an `IVertexProcessor` when registering the layout.
+Materials will use the pipeline without a variant if there isn't one registered for theirs.
 
 ### Wireframe
 
@@ -515,7 +596,7 @@ The parameters of a material are different from the ones in its shader 'Star': S
 - `getParameters` has to be in the file of the shader itself and not in one that it includes. The struct can be anywhere.
 - Published games don't check any of this, as their shaders were already compiled.
 
-This is only for materials. The parameters of [effects](#custom-effects) aren't compared yet.
+This is only for the shader of a material. The parameters of [effects](#custom-effects) and those that a [custom mesh type](#custom-mesh-types) reads aren't compared yet.
 
 ##### Good To Know
 
@@ -966,7 +1047,7 @@ PBR based material properties. Textures and samplers are referenced by their des
 
 ### Material Parameters
 
-What was passed to `SetParameters` for materials with a [custom shader](#custom-material-shaders), at the same index as the material. We first had these 64 bytes as part of the material, but every pixel reads its material and the larger struct made the color pass up to 28% slower,
+What was passed to `SetParameters`, at the same index as the material. Only a [custom shader](#custom-material-shaders) or a [custom mesh type](#custom-mesh-types) reads these. We first had these 64 bytes as part of the material, but every pixel reads its material and the larger struct made the color pass up to 28% slower,
 even in scenes that didn't use any custom shaders.
 
 ### Lights
@@ -1780,6 +1861,8 @@ There is also a `Plane`, `Capsule`, `Cylinder` and `Quad`, the last one is for [
 
 A `MeshData` is only the vertices and indices, before any of it is on the GPU. This is also what is read from a model file, so from here on both take the same path and a shape doesn't need to know anything about the engine. Its memory is used again for the next one once it has been added,
 which means that each `MeshData` can only be added once. To show the same shape multiple times share the handle instead, this also lets them be drawn [together](#automatic-instancing).
+
+For anything else there is `MeshData.Create`, which takes your own vertices and indices. These can be a `Vertex3D` or the vertices of a [custom mesh type](#custom-mesh-types).
 
 Round shapes have simpler versions of themselves for when they are small on the screen, see [Levels of Detail](#levels-of-detail).
 

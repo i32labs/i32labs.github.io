@@ -48,9 +48,9 @@ Everything a [`Mesh`](/nebula/api/meshing/#mesh) is created from, before any of 
 | `required uint VertexStride { get; init; }` |  |
 | `required MemoryOwner<uint> Indices { get; init; }` | Gets the indices of all levels of detail, one after the other. |
 | `required MeshLodData[] Lods { get; init; }` | Gets the levels of detail, ordered from highest to lowest. |
-| `required Vector3 BoundingSphereCenter { get; init; }` |  |
-| `required float BoundingSphereRadius { get; init; }` |  |
+| `ValueTuple<Vector3, float>? Bounds { get; init; }` | Gets a sphere with all vertices inside of it, null to find it once the mesh is created. |
 | `PhysicsShape? PhysicsShape { get; }` | Gets the shape for physics. The mesh takes it from here. |
+| `static MeshData Create<TVertex, TMeshType>(string name, TMeshType meshType, ReadOnlySpan<TVertex> vertices, ReadOnlySpan<uint> indices)` | Creates a mesh from vertices of any type, see [`SceneRenderer.RegisterMeshType`](/nebula/api/rendering/#scenerenderer) for your own. `indices`: Three for each triangle, counterclockwise when seen from the front. |
 | `void Dispose()` |  |
 | `static MeshData Quad(Vector2 size, string name = "quad")` | Creates a flat rectangle that faces the camera, for use with [`MeshType.Billboard`](/nebula/api/rendering/#meshtype). |
 | `static MeshData Plane(Vector2 size, int uvRepeat = 1, bool generatePhysicsMesh = false, string name = "plane")` | Creates a horizontal plane that faces up. `size`: The size along X and Z. `uvRepeat`: How many times the texture repeats along each side. `generatePhysicsMesh`: Whether to create [`MeshData.PhysicsShape`](/nebula/api/meshing/#meshdata). |

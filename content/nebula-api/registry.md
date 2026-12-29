@@ -35,7 +35,7 @@ Knows which vertices belong to each type of mesh.
 
 | Member | Description |
 | -- | -- |
-| `void Register<TVertex, TEnumType>(TEnumType id, IVertexProcessor? vertexProcessor = null)` |  |
+| `void Register<TVertex, TEnumType>(TEnumType id, IVertexProcessor? vertexProcessor = null)` | Adds a type of mesh without anything that draws it, see [`SceneRenderer.RegisterMeshType`](/nebula/api/rendering/#scenerenderer). |
 | `void AssertRegistered(uint layoutId)` |  |
 | `uint GetId<TVertex>()` |  |
 | `bool TryGetId(string name, out uint id)` | Finds the ID of a layout by the name that it has in its enum. |
