@@ -99,7 +99,7 @@ Nebula is designed as a modern bindless GPU driven rendering engine. These are t
 
 ## Renderer
 
-Nebula uses a clustered forward renderer. Every surface is drawn and lit in a single pass, with a depth pre pass in front of it so that we only light the pixels which end up on screen. We went with this over a deferred
+Nebula uses a clustered forward renderer. Every surface is drawn and lit in a single pass, with a depth pre pass in front of it so that we only light the pixels which end up on screen. We use this over a deferred
 renderer as it works well with MSAA, allows for [materials with their own shading](#custom-material-shaders) (such as water), and does not need a large set of textures to store every surface property.
 
 The `SceneRenderer` brings all of this together. Create one within `IApp.Initialize`, add at least one [effect](#post-processing), and call its `LateUpdate`, `Render` and `Resize` methods from the matching ones in your app.
@@ -143,10 +143,11 @@ These are the passes that make up a frame, in order. The labels are what you wil
 | Transparent | `Nebula::Pass::Transparent` | Draws transparent objects, only when one of them needs the depth of what is behind it (such as water). Otherwise they are part of the color pass |
 | Gizmos | `Nebula::Pass::Gizmos` | Draws debug shapes on top of the scene |
 | Post Processing | `Nebula::Pass::` and the name of the effect | Runs the chain of effects. Particles are drawn part way through this |
+| Upscale | `Nebula::Pass::Upscale` | Only on low [quality](#graphics-quality), where the scene is smaller than the window |
 
 Effects with more than one pass have a name for each. Bloom makes the image smaller with `BloomDown0` to `BloomDown5` and larger again with `BloomUp4` to `BloomUp0`, before `Bloom` adds it to the scene. A blur has `Horizontal` and `Vertical` at the end, and `UIBackdropDown` and `UIBackdropUp` are for the frosted glass of the UI.
 
-Passes with the same name are added up in the GPU debug window. We always measure these, as it only takes around 0.06 ms of CPU time each frame, and there was no difference in GPU time that we could measure.
+Passes with the same name are added up in the GPU debug window. We always measure these, as it only takes around 0.06 ms of CPU time each frame, and makes no measurable difference on the GPU.
 
 A few of these deserve more of an explanation.
 
@@ -378,7 +379,7 @@ The Custom Meshes scene of the playground has a meadow and some flags which shar
 ##### A Million Blades of Grass
 
 It's best to put many small things into one mesh. The meadow has patches of 2 by 2 meters with 450 blades each, so a million blades are only 2,304 instances. There are three different patches which are turned in four ways, so all of the vertices together take less than a megabyte.
-An instance for each blade also works, but there can only be 262,144 of them and every one has to be culled. With the same 217,000 blades a frame took 5.4 ms like this, instead of 3.8 ms with patches.
+An instance for each blade also works, but there can only be 262,144 of them and every one has to be culled. With the same 217,000 blades a frame takes 5.4 ms like this, instead of 3.8 ms with patches.
 
 Give the mesh levels of detail, as most of the blades are far away. They share the vertices and each has its own range of the indices:
 
@@ -393,7 +394,7 @@ The last value is how large the mesh has to be on the screen, where a bounding s
 
 Blades are visible from both sides, so set `IsDoubleSided` on the material. The normal of the back is usually turned around, which makes half of the blades dark when all normals point up. `KeepsNormals` turns that off, and is a lot cheaper than having each triangle twice.
 
-Set `UsesSmallShadowFilter` as well. The [shadows of the sun](#filtering--bias) are smoothed by reading 64 texels for each pixel, or half of that when none of them are in a shadow. Nearly every pixel of a meadow is next to one, so at 4K this was about half of the color pass.
+Set `UsesSmallShadowFilter` as well. The [shadows of the sun](#filtering--bias) are smoothed by reading 64 texels for each pixel, or half of that when none of them are in a shadow. Nearly every pixel of a meadow is next to one, so at 4K this is about half of the color pass.
 With this setting only 16 are read. The edges are a bit sharper, but these are too small to see on a blade of grass. It works for any material, so leaves can use it too.
 
 These are the times of the scene on an RTX 3070 at 1080p, including the shadows and all effects:
@@ -447,6 +448,7 @@ A laptop with an integrated GPU has a fraction of the speed of a desktop, so the
 | Resolution of the scene | 2/3 of the window | Full | Full |
 | Multisampling | 2x | 2x | 4x |
 | Sun shadow maps | 1024 x 1024 | 1024 x 1024 | 2048 x 2048 |
+| Samples for the shadow of the sun | Up to 16 | Up to 64 | Up to 64 |
 | Shadow maps of all other lights | 2048 x 2048 | 2048 x 2048 | 4096 x 4096 |
 | Samples for ambient occlusion | 8 | 16 | 16 |
 
@@ -548,7 +550,7 @@ Particles only exist on the GPU. The CPU sends how many new ones there are and n
 Not everything looks like a physically based material. A `MaterialShader` replaces how a material is drawn with a fragment shader of your own, for things such as stylised water, force fields or holograms. This only works for objects that
 are not solid at the moment. Solid ones are culled and drawn by the GPU, and also have to be part of the depth pre pass and the shadows, so a custom shader there would need a lot more than a single fragment shader.
 
-The water that comes with the engine is one of these as well. It used to be hardcoded, but water is something that most games want to look a certain way, and with this you are able to replace it with your own. To use ours:
+The water that comes with the engine is one of these as well. Most games want their water to look a certain way, so you are able to replace it with your own. To use ours:
 
 ```csharp
 var water = engine.Assets.Add(MaterialShader.CreateWater());
@@ -655,7 +657,7 @@ This is only for the shader of a material. The parameters of [effects](#custom-e
 - Create your shaders within `IApp.Initialize`, as [published games](#published-games) only include those that exist by then. Changes are picked up while the game is running in development builds.
 - Many materials can share the same shader, each with its own parameters.
 - Watch out for `pow` with a negative number and dividing by zero, as the result is not a number and shows up as a black pixel. The dot product of two normalized vectors can be slightly more than 1, so use `saturate` before something like `pow(1.0 - facing, 3.0)`. Bloom ignores these pixels, otherwise a single one would turn into a large black square.
-- Only static and skinned meshes are supported. Other mesh types are drawn as if there was no shader.
+- It works with static and skinned meshes, and with your own [mesh types](#custom-mesh-types). Billboards are drawn as if there was no shader.
 - When using `getColorBehind` your shader draws what is behind the surface itself, so return an alpha of 1. Otherwise it would be visible twice.
 - Only what is solid and on the screen can be seen through a surface that bends light. Other transparent objects behind it will be missing, and what is outside of the screen is a mirror image of what is on it.
 - The offset for `getBentPixel` should get smaller for things right behind the surface, otherwise objects that go through it look torn apart. The depth at the bent pixel can be a lot smaller than the one at your own pixel, so `getPixelBelowWater` looks up the depth again after bending, and bends less if needed.
@@ -845,7 +847,7 @@ float4 fragmentMain(VertexQuadOutput input) : SV_Target
 It can then be added to the chain like any other effect. There are a few things to keep in mind:
 
 - An effect draws to the same format as the scene by default. If it can be the last one, such as an alternative to `HDREffect`, pass `engine.SurfaceFormat` to the base constructor.
-- `RebuildParams` is called every frame, right before the effect is drawn, so it must not allocate. Setting `Dependencies` copies them into the same array each time, so the `[...]` above is fine. We used to have a flag for when a setting has changed, but it was easy to forget and saved close to nothing.
+- `RebuildParams` is called every frame, right before the effect is drawn, so it must not allocate. Setting `Dependencies` copies them into the same array each time, so the `[...]` above is fine. There is no flag for when a setting has changed, as it would be easy to forget and save close to nothing.
 - If your effect uses depth or normals, return `true` for `IsForSurfaces` so particles are drawn after it.
 - To turn depth into a distance, override `SetProjection` and pass `M33` and `M43` of the projection to the shader, along with whether `M44` is 0 (which means that it has perspective). `getViewDistance` in `core.slang` does the rest, for both kinds of cameras.
 - If your effect depends on the sun, override `SetSun`. It's called every frame with the direction of the sun relative to the camera, its light, and how large it is. `TryGetScreenPosition` turns this into a position on the screen.
@@ -1031,7 +1033,7 @@ The same as with the sun, shadow maps are rotated around the direction of the li
 
 A shadow map only contains one depth per texel, so reading it directly gives hard and blocky edges. Both types of shadows use percentage-closer filtering (PCF), where we compare against several texels and average the result:
 
-- **Sun**: Up to 64 texels around the position. We check half of these first and stop if none of them are in shadow, which is the case for most of the screen
+- **Sun**: Up to 64 texels around the position, or 16 on low [quality](#graphics-quality). We check half of these first and stop if none of them are in shadow, which is the case for most of the screen
 - **Lights**: A weighted 5 x 5 area, using 9 samples with hardware filtering
 
 A surface can also end up in its own shadow, as a texel covers an area while only storing a single depth (shadow acne). The usual fix is to move the surface towards the light by a fixed bias, but this leads to a gap between an object and its shadow (peter panning). For the sun
@@ -1078,7 +1080,7 @@ Global `uint` buffer containing all indices.
 
 Every instance in the scene will have an item in this buffer. This determines where a mesh should be rendered alongside the material, optional skinning transforms, flags and the draw group.
 
-An instance is 80 bytes. To keep it this small we leave out the last column of the model matrix, as it's always the same, and don't store a matrix for the normals. The vertex shader calculates this from the model matrix instead (see `toWorldNormal` in `buffers.slang`), which is fast enough that we couldn't measure a difference. It also means that the CPU doesn't have to invert a matrix for each object that moves.
+An instance is 80 bytes. To keep it this small we leave out the last column of the model matrix, as it's always the same, and don't store a matrix for the normals. The vertex shader calculates this from the model matrix instead (see `toWorldNormal` in `buffers.slang`), which is fast enough to make no measurable difference. It also means that the CPU doesn't have to invert a matrix for each object that moves.
 
 The render pipeline can override the pbr material if needed (in that case, just set it to 0).
 
@@ -1098,8 +1100,8 @@ PBR based material properties. Textures and samplers are referenced by their des
 
 ### Material Parameters
 
-What was passed to `SetParameters` and `SetMeshParameters`, 64 bytes for each, at the same index as the material. Only a [custom shader](#custom-material-shaders) or a [custom mesh type](#custom-mesh-types) reads these. We first had the ones for shaders as part of the material, but every pixel reads its material and the larger struct made the color pass up to 28% slower,
-even in scenes that didn't use any custom shaders.
+What was passed to `SetParameters` and `SetMeshParameters`, 64 bytes for each, at the same index as the material. Only a [custom shader](#custom-material-shaders) or a [custom mesh type](#custom-mesh-types) reads these. They are not a part of the material itself, as every pixel reads its material and a larger struct makes the color pass up to 28% slower,
+even in scenes that don't use any custom shaders.
 
 ### Lights
 
@@ -1182,6 +1184,7 @@ var lamp = world.CreateLight("lamp", LightComponent.Point(color, intensity: 2f, 
 | `CreateLight` | A light. As a directional light has no position, it shines along the one you give it |
 | `CreateParticles` | A particle emitter |
 | `CreateSound` | Something that can only be heard |
+| `CreateSkinnedModel` | A model with a skeleton, which is moved by an [animation](#animation) |
 | `InstantiateModel` | An entity with a child for every mesh in a model file |
 
 These return a normal entity, so add whatever else it needs afterwards.
@@ -1344,7 +1347,7 @@ foreach (ref readonly var opened in world.Read<DoorOpened>())
 }
 ```
 
-We chose this over callbacks as those run in the middle of whatever sent them. A callback that deletes an entity while physics or a query is still going through them leads to bugs that are hard to find. With events, you decide when to handle them and can change anything while doing so. Reading also doesn't remove an event, so any number of systems can react to the same one.
+We use this over callbacks as those run in the middle of whatever sent them. A callback that deletes an entity while physics or a query is still going through them leads to bugs that are hard to find. With events, you decide when to handle them and can change anything while doing so. Reading also doesn't remove an event, so any number of systems can react to the same one.
 
 All events are removed at the end of the frame, right before it is rendered. This means that something which reads events has to run every frame and after whatever sends them, as it will miss them otherwise. Each type has its own list that keeps its memory, so sending does not allocate once there was a frame with as many events. Events can only be sent and read from the main thread.
 
@@ -1536,7 +1539,7 @@ A `SkinnedModel` is a mesh with a skeleton, and an `AnimationClip` moves the bon
 
 ```csharp
 var player = new AnimationPlayer(idle) { IsPlaying = true };
-var character = skinnedModels.Create(world, "Character", model, material, transform, player);
+var character = world.CreateSkinnedModel("character", model, material, transform, player);
 ```
 
 ### Blending
@@ -1706,7 +1709,7 @@ Nebula runs on Windows (x64 and arm64) and macOS (Apple Silicon and Intel). Game
 
 Shaders are written once in Slang, which compiles them to DXIL or Metal. Assets are cooked for the system that you publish for. The playground can take a picture of all of its scenes, which we compare between the two to find out if one of them draws something differently.
 
-This is why there is a `Key` instead of the `VirtualKey` of Windows: it was in the code of every game, so none of them could have been moved to another system. A window converts its own messages to keys, characters and movement of the mouse, and the engine never gets to see a message. A test goes through all of the code to make sure that it stays this way, as a call to Windows is easily added without noticing.
+This is why there is a `Key` instead of the `VirtualKey` of Windows: it would be in the code of every game, and none of them could be moved to another system. A window converts its own messages to keys, characters and movement of the mouse, and the engine never gets to see a message. A test goes through all of the code to make sure that it stays this way, as a call to Windows is easily added without noticing.
 
 ## User Interface
 
@@ -1812,7 +1815,9 @@ The look is inspired by [Tokamak](https://nicco.love/tokamak/design/). There are
 - Frost is like frosted glass, for what is only there for a moment or on top of the game
 - Glaze is for everything that can be pressed. The cursor lights it up before it gets there, so you can see what reacts to it
 
-Light comes from the top left. The borders of panels are brighter there, and a little at the opposite corner, like the edge of a sheet of glass. Buttons and switches have the same but fainter, as there are a lot more of them. Set `IsReflective` for an element of your own that should look like this.
+Light comes from the top left. The borders of panels are brighter there, and a little at the opposite corner, like the edge of a sheet of glass. Buttons have the same but fainter, as there are a lot more of them. Switches have an even border instead, as the knob doesn't look like it's in the center if one side is brighter. Set `IsReflective` for an element of your own that should look like this.
+
+The corners of a control follow those of what it's in. With a small `Padding`, such as in a list, they get smaller so that the gap is the same all the way around.
 
 Colors fade, and everything that moves does so with a spring that never goes too far. It keeps its speed if the target changes on the way, so quickly switching something back and forth doesn't look broken.
 
@@ -1830,7 +1835,7 @@ The game is blurred behind frost, which `IsFrosted` does for any element with a 
 
 ### Clay
 
-The layout is calculated by [Clay](https://github.com/nicbarker/clay), but it's internal and your game never sees it. Its types used to be in the code of every game, together with its rules: a text had to stay at the same address until the frame was drawn, which is easy to get wrong in C# and only fails sometimes. `UIContext` copies all texts, so you can use an interpolated string or a `stackalloc`. A test makes sure that nothing of Clay is public.
+The layout is calculated by [Clay](https://github.com/nicbarker/clay), but it's internal and your game never sees it. Otherwise its types would be in the code of every game, together with its rules: a text has to stay at the same address until the frame is drawn, which is easy to get wrong in C# and only fails sometimes. `UIContext` copies all texts, so you can use an interpolated string or a `stackalloc`. A test makes sure that nothing of Clay is public.
 
 A frame of the UI leaves nothing for the garbage collector. This includes `Text` with numbers in an interpolated string.
 
@@ -2039,7 +2044,7 @@ type of asset. Every rule that matches a file is applied in order, so later rule
 
 Textures are only compressed when their width and height are a multiple of 4, and at least one of them is 64 or more. Set `compress` to `false` for any textures where every pixel needs to be exact.
 
-And `meshes` (these are also used for the meshes within a scene):
+And `meshes` (these are also used for all meshes of a model file):
 
 | Option | Default | Description |
 |---|---|---|
@@ -2048,7 +2053,7 @@ And `meshes` (these are also used for the meshes within a scene):
 | `lods` | `4` | The maximum number of levels of detail. |
 | `optimize` | `true` | If the triangles should be sorted so that they are faster to draw. |
 
-The names for the other types are `models` (with a skeleton), `animations`, `scenes`, `fonts` and `sounds`. These don't have any options of their own.
+The names for the other types are `models` (all meshes of a file), `skinned_models`, `animations`, `fonts` and `sounds`. These don't have any options of their own.
 
 Every type also supports `"cook": false`, which will publish the original file instead of a processed one (see [Published Games](#published-games)).
 

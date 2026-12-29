@@ -1,7 +1,7 @@
 +++
 title = 'Nebula.Components'
 url = '/nebula/api/components/'
-summary = '''[`ChildOf`](/nebula/api/components/#childof), [`ContainmentType`](/nebula/api/components/#containmenttype), [`EntityName`](/nebula/api/components/#entityname), [`Frustum`](/nebula/api/components/#frustum), [`GlobalTransform`](/nebula/api/components/#globaltransform), [`IDebugComponent`](/nebula/api/components/#idebugcomponent), [`IDebugComponent2<T>`](/nebula/api/components/#idebugcomponent2-1), [`IProjection`](/nebula/api/components/#iprojection), [`ISerializableComponent`](/nebula/api/components/#iserializablecomponent), [`InheritedVisibility`](/nebula/api/components/#inheritedvisibility), [`Orthographic`](/nebula/api/components/#orthographic), [`OrthographicProjection`](/nebula/api/components/#orthographicprojection), [`Perspective`](/nebula/api/components/#perspective), [`PerspectiveProjection`](/nebula/api/components/#perspectiveprojection), [`Projection`](/nebula/api/components/#projection), [`Time`](/nebula/api/components/#time), [`Transform2D`](/nebula/api/components/#transform2d), [`Transform3D`](/nebula/api/components/#transform3d), [`TransformExtensions`](/nebula/api/components/#transformextensions), [`ViewVisibility`](/nebula/api/components/#viewvisibility), [`Visibility`](/nebula/api/components/#visibility)'''
+summary = '''[`ChildOf`](/nebula/api/components/#childof), [`ContainmentType`](/nebula/api/components/#containmenttype), [`EntityName`](/nebula/api/components/#entityname), [`Frustum`](/nebula/api/components/#frustum), [`GlobalTransform`](/nebula/api/components/#globaltransform), [`IDebugComponent`](/nebula/api/components/#idebugcomponent), [`IDebugComponent2<T>`](/nebula/api/components/#idebugcomponent2-1), [`IProjection`](/nebula/api/components/#iprojection), [`ISerializableComponent`](/nebula/api/components/#iserializablecomponent), [`InheritedVisibility`](/nebula/api/components/#inheritedvisibility), [`Orthographic`](/nebula/api/components/#orthographic), [`OrthographicProjection`](/nebula/api/components/#orthographicprojection), [`Perspective`](/nebula/api/components/#perspective), [`PerspectiveProjection`](/nebula/api/components/#perspectiveprojection), [`Projection`](/nebula/api/components/#projection), [`RequiredComponents`](/nebula/api/components/#requiredcomponents), [`Time`](/nebula/api/components/#time), [`Transform2D`](/nebula/api/components/#transform2d), [`Transform3D`](/nebula/api/components/#transform3d), [`TransformExtensions`](/nebula/api/components/#transformextensions), [`ViewVisibility`](/nebula/api/components/#viewvisibility), [`Visibility`](/nebula/api/components/#visibility)'''
 +++
 
 ## ChildOf {#childof}
@@ -276,6 +276,21 @@ public interface Projection.IUnionMembers
 | `bool TryGetValue(out Perspective value)` | Attempts to get a value of type `` from the union. Returns true if the union holds a Perspective. Returns false otherwise. `value`: An out parameter that will be set to the underlying value, if present. |
 | `static Projection Create(Orthographic value)` | Creates a [`Projection`](/nebula/api/components/#projection) that holds a value of type [`OrthographicProjection`](/nebula/api/components/#orthographicprojection) by invoking the [`Projection.Orthographic`](/nebula/api/components/#projection) case constructor with `value`.Value This function exists to satisfy the compiler's requirements for .NET 11 union types. |
 | `bool TryGetValue(out Orthographic value)` | Attempts to get a value of type `` from the union. Returns true if the union holds a Orthographic. Returns false otherwise. `value`: An out parameter that will be set to the underlying value, if present. |
+
+## RequiredComponents {#requiredcomponents}
+
+```csharp
+public static class RequiredComponents
+```
+
+Adds the components that others can't work without, so that they don't have to be repeated for every entity.
+
+This uses the events of the world, which come after every new component is initialized. Adding something to an entity moves all of its components, so one that did this while it's initialized would make the others lose what they set.
+
+| Member | Description |
+| -- | -- |
+| `void Require<T, TRequired>(this World world)` | From now on, everything with a `T` also gets a `TRequired` if it doesn't have one. What that one requires is added as well. |
+| `void Require<T, TRequired>(this World world, Func<TRequired> create)` | `create`: What it starts as. If others require the same component, the first one that was registered is used. |
 
 ## Time {#time}
 
