@@ -110,7 +110,7 @@ public sealed class Game : IApp
 
         _cube = engine.Assets.Add(MeshData.Cuboid(Vector3.One));
 
-        _grass = engine.Assets.Add(new PbrMaterial(engine, "grass")
+        _grass = engine.Assets.Add(new PbrMaterial
         {
             DiffuseColor = new Vector4(0.05f, 0.14f, 0.03f, 1f),
             Roughness = 0.9f,
@@ -264,7 +264,7 @@ private int _coins;
 // In Initialize
 _cylinder = engine.Assets.Add(MeshData.Cylinder(radius: 0.5f, height: 1f));
 
-_gold = engine.Assets.Add(new PbrMaterial(engine, "gold")
+_gold = engine.Assets.Add(new PbrMaterial
 {
     DiffuseColor = new Vector4(1f, 0.7f, 0.1f, 1f),
     Roughness = 0.3f,
@@ -401,7 +401,7 @@ private Handle<PbrMaterial> _wood;
 ```csharp
 // In Initialize
 _sphere = engine.Assets.Add(MeshData.Sphere(Vector3.One));
-_wood = engine.Assets.Add(new PbrMaterial(engine, "wood")
+_wood = engine.Assets.Add(new PbrMaterial
 {
     DiffuseColor = new Vector4(0.2f, 0.1f, 0.05f, 1f),
     Roughness = 0.9f,
@@ -461,7 +461,7 @@ private Handle<PbrMaterial> _glow;
 
 ```csharp
 // In Initialize, once there is a camera
-_glow = engine.Assets.Add(new PbrMaterial(engine, "glow")
+_glow = engine.Assets.Add(new PbrMaterial
 {
     EmissiveColor = new Vector3(1f, 0.6f, 0.2f),
     EmissiveStrength = 3f,
@@ -564,7 +564,7 @@ private void AddFollower(NebulaEngine engine)
 
     var idle = assets.Load<AnimationClip>("Assets/Models/idle.fbx#Root|Idle");
     var run = assets.Load<AnimationClip>("Assets/Models/run.fbx#Root|Run");
-    var material = assets.Add(new PbrMaterial(engine, "robot") { DiffuseTexture = assets.Load<GpuTexture>("Assets/Textures/robot.png") });
+    var material = assets.Add(new PbrMaterial { DiffuseTexture = assets.Load<GpuTexture>("Assets/Textures/robot.png") });
 
     var follower = engine.World.CreateSkinnedModel(
         "follower",

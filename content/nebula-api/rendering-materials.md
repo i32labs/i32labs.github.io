@@ -26,16 +26,16 @@ public sealed class MaterialShader : IAsset
 
 Draws materials in another way than [`PbrMaterial`](/nebula/api/rendering-materials/#pbrmaterial) does by itself, see [`PbrMaterial.Shader`](/nebula/api/rendering-materials/#pbrmaterial). For anything that isn't solid, such as water or a force field.
 
-The file has to include `Nebula/Shaders/Scene/material.slang`, which has everything but the fragment shader. Create it when the game starts, as published games only have the shaders that exist by then.
+The file has to include `Nebula/Shaders/Scene/material.slang`, which has everything but the fragment shader. Add it to the assets when the game starts, as published games only have the shaders that exist by then.
 
 | Member | Description |
 | -- | -- |
-| `MaterialShader(NebulaEngine engine, string label, string path, string entryPoint = "fragmentMain")` | `path`: The file with the fragment shader. |
+| `MaterialShader(string label, string path, string entryPoint = "fragmentMain")` | `path`: The file with the fragment shader. |
 | `string Label { get; }` | What it's called in the debug windows, and in tools such as RenderDoc. |
 | `bool ReadsDepth { get; init; }` | If it uses `getRayBehind` or the depth of the scene in another way. That's what is solid, so everything that isn't has to be drawn in a pass of its own when one of these is visible. |
 | `bool ReadsColor { get; init; }` | If it uses `getColorBehind`, for surfaces that bend the light. This includes [`MaterialShader.ReadsDepth`](/nebula/api/rendering-materials/#materialshader), and needs a copy of the screen when one of these is visible. That only has what is solid, so nothing else is visible through it. |
 | `bool WritesDepth { get; init; }` | If effects such as fog and ambient occlusion are for its surface, instead of what is behind it. Nothing else that isn't solid is visible through it, so these are drawn first. |
-| `static MaterialShader CreateWater(NebulaEngine engine)` | Water with small ripples, that reflects the sky and the sun and bends what is below. The alpha of [`PbrMaterial.DiffuseColor`](/nebula/api/rendering-materials/#pbrmaterial) is how much of what is below it is hidden after one meter, so shallow water is clear. It ignores all textures, and [`WaterParams`](/nebula/api/rendering-materials/#waterparams) are its parameters. It's meant for flat surfaces that are seen from above, the ripples don't move the mesh. Lights other than the sun don't reach it. |
+| `static MaterialShader CreateWater()` | Water with small ripples, that reflects the sky and the sun and bends what is below. The alpha of [`PbrMaterial.DiffuseColor`](/nebula/api/rendering-materials/#pbrmaterial) is how much of what is below it is hidden after one meter, so shallow water is clear. It ignores all textures, and [`WaterParams`](/nebula/api/rendering-materials/#waterparams) are its parameters. It's meant for flat surfaces that are seen from above, the ripples don't move the mesh. Lights other than the sun don't reach it. |
 | `void Destroy()` | Called when this specific instance of the asset is destroyed. |
 
 ## PbrMaterial {#pbrmaterial}
@@ -48,8 +48,8 @@ What the surface of an object looks like.
 
 | Member | Description |
 | -- | -- |
-| `PbrMaterial(NebulaEngine engine, string label)` | Creates a plain white material without any textures. `label`: What it's called in the debug windows. |
-| `string Label { get; }` | Name of the material. |
+| `PbrMaterial(string? label = null)` | Creates a plain white material without any textures. Add it to the assets to use it, which is also when its textures and shader have to exist. `label`: What it's called in the debug windows. |
+| `string Label { get; }` | What it's called in the debug windows, its number unless it was given a name. |
 | `bool IsLoading { get; }` | If any of its textures aren't there yet. Nothing with this material is shown until then. |
 | `Vector4 DiffuseColor { get; set; }` |  |
 | `Handle<GpuTexture> DiffuseTexture { get; set; }` | The diffuse texture. The material holds a reference to it for as long as it's assigned. |

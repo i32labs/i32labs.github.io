@@ -536,9 +536,9 @@ are not solid at the moment. Solid ones are culled and drawn by the GPU, and als
 The water that comes with the engine is one of these as well. It used to be hardcoded, but water is something that most games want to look a certain way, and with this you are able to replace it with your own. To use ours:
 
 ```csharp
-var water = engine.Assets.Add(MaterialShader.CreateWater(engine));
+var water = engine.Assets.Add(MaterialShader.CreateWater());
 
-var material = new PbrMaterial(engine, "lake")
+var material = new PbrMaterial("lake")
 {
     Shader = water,
     DiffuseColor = new Vector4(0.02f, 0.16f, 0.2f, 0.7f), // The alpha is how much is hidden after one meter
@@ -565,9 +565,9 @@ public struct ForceFieldParams
 
 // ...
 
-var forceField = engine.Assets.Add(new MaterialShader(engine, "ForceField", "Assets/Shaders/force_field.slang") { ReadsDepth = true });
+var forceField = engine.Assets.Add(new MaterialShader("ForceField", "Assets/Shaders/force_field.slang") { ReadsDepth = true });
 
-var shield = new PbrMaterial(engine, "shield") { Shader = forceField, IsDoubleSided = true };
+var shield = new PbrMaterial("shield") { Shader = forceField, IsDoubleSided = true };
 shield.SetParameters(new ForceFieldParams { Color = new Vector3(0.2f, 0.6f, 1f), GlowDistance = 0.5f });
 ```
 
@@ -1248,7 +1248,7 @@ A `Scene` owns entities and assets that belong together, such as a level or a me
 var level = new Scene(engine);
 
 var mesh = level.Assets.Load<Mesh>("Assets/Models/house.glb");
-var material = level.Assets.Add(new PbrMaterial(engine, "house"));
+var material = level.Assets.Add(new PbrMaterial("house"));
 
 level.Add(world.CreateRenderable("house", mesh, material, Transform3D.Identity));
 
@@ -1964,7 +1964,7 @@ var level = new AssetGroup(engine.Assets);
 var mesh = level.Load<Mesh>("Assets/Models/house.glb");
 
 // Assets created in code can be added as well, the group will release them from now on
-var material = level.Add(new PbrMaterial(engine, "house") { DiffuseTexture = level.Load<GpuTexture>("Assets/Textures/house.png") });
+var material = level.Add(new PbrMaterial("house") { DiffuseTexture = level.Load<GpuTexture>("Assets/Textures/house.png") });
 
 // Once we leave the level
 level.Dispose();
@@ -2166,7 +2166,7 @@ These assets are supported out of the box:
 Materials are created in code and added with `engine.Assets.Add`:
 
 ```csharp
-var bricks = engine.Assets.Add(new PbrMaterial(engine, "bricks")
+var bricks = engine.Assets.Add(new PbrMaterial("bricks")
 {
     DiffuseTexture = engine.Assets.Load<GpuTexture>("Assets/Textures/bricks.png"),
     NormalTexture = engine.Assets.Load<GpuTexture>("Assets/Textures/bricks_normal.png"),
@@ -2176,6 +2176,8 @@ var bricks = engine.Assets.Add(new PbrMaterial(engine, "bricks")
 
 A new material is white, without any textures, so you only have to set what is different. `Sampler` changes how all of its textures are sampled, and each texture also has a sampler of its own. Set `IsUnlit` for anything that should not be affected by lights, such as a sign that
 glows or a sky. To draw it in a completely different way, give it a [shader of its own](#custom-material-shaders).
+
+The name is optional and only shows up in the debug windows, where a material without one is called by its number. A material only starts to hold references to its textures and shader once it is added, so these have to exist by then. This way it does not need to know about the engine, and one that is never added does not keep anything loaded.
 
 ### Hot Reloading
 
