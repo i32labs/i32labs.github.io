@@ -8,11 +8,13 @@ draft = false
 
 ![Nebula Logo Dark](nebula_logo_dark.png)
 
-Nebula is a D3D12 based GPU driven renderer using modern bindless techniques.
+Nebula is a game engine for .NET, built around a GPU driven renderer using modern bindless techniques. It uses D3D12 on Windows and Metal on macOS.
+
+If you are new here, start with the [tutorials](/nebula/tutorials/). They build a small game step by step, and show how to use the most common components. This page describes how everything behaves, and why we made it that way.
 
 ## Minimum Requirements
 
-Nebula makes use of dynamic resources, D3D12 Feature Level 12_0 and Shader Model 6.6. This places hard minimum system requirements on the engine.
+On Windows, Nebula makes use of dynamic resources, D3D12 Feature Level 12_0 and Shader Model 6.6. This places hard minimum system requirements on the engine.
 The recommended requirements bring in support for Enhanced Barriers. These are not currently used, but may become minimum requirements in the future.
 
 | GPU | Minimum | Recommended |
@@ -22,11 +24,11 @@ The recommended requirements bring in support for Enhanced Barriers. These are n
 | Intel | Gen11 | Xe-HPG |
 | Qualcomm | X1 | X1 |
 
-CPUs make use of the .NET 11 baseline.
+On x86_64 we require more than the .NET 11 baseline, as physics steps are around 7% faster with AVX2. Any CPU from Intel Haswell (2013) or AMD Zen (2017) onwards should have this, apart from some budget Pentium and Celeron models. Published games will not start without it. On arm64 we use the .NET 11 baseline.
 
 | CPU | Minimum |
 |---|---|
-| x86_64 | x86-64-v2 | 
+| x86_64 | x86-64-v3 (AVX2) |
 | arm64 | armv8.0-a + LSE |
 
 Windows 10, 1909 is required (or Windows Server 2022). Please pay attention to the required revision numbers.
@@ -37,6 +39,8 @@ Windows 10, 1909 is required (or Windows Server 2022). Please pay attention to t
 | Windows 10 | 2004 | 789 |
 | Windows 10 | 20H2 | 789 |
 
+On macOS we require version 14 and a GPU which supports Metal 3 with tier 2 argument buffers. Every Mac with Apple Silicon has one, as do some of the later Intel models. The engine will tell you on startup if yours does not.
+
 ## Technical Limits
 
 The below table describes the technical limits of Nebula, you will most likely encounter GPU / CPU bottlenecks before you reach these limits.
@@ -45,7 +49,7 @@ The below table describes the technical limits of Nebula, you will most likely e
 |---|---|---|
 | Meshes | 16,384 | |
 | Mesh LODs | 65,536 | Four for each mesh when all meshes are used. A single mesh can use up to 8 |
-| Vertices | 128 MB | About 2.1 million static or 1.4 million skinned vertices. Positions are also stored separately in another 128 MB |
+| Vertices | 256 MB | About 4.2 million static or 2.8 million skinned vertices. Positions are also stored separately in another 128 MB |
 | Indices | 128 MB | About 33.5 million indices |
 | Instances | 262,144 | All of them can be visible at once, and GPU memory is only used for those that exist. Those that share a mesh and material are drawn together |
 | Skinned Instances | 1,024 | Up to 256 bones each |
@@ -53,7 +57,7 @@ The below table describes the technical limits of Nebula, you will most likely e
 | Material Shaders | 65,536 | Each one has 4 pipelines that are compiled when the game starts, so in practice the loading time is what limits this. Materials can share a shader, with up to 64 bytes of parameters each |
 | Mesh Types | 32 | Each mesh type has 4 pipelines per pass (128 in total), one for each combination of cutout and double sided materials |
 | Lights | 1,024 | One is reserved for the sun. Pixels only check the lights that reach their part of the view, so many small lights are a lot cheaper than large ones |
-| Sun Shadow Cascades | 4 | 2048 x 2048 each |
+| Sun Shadow Cascades | 4 | 2048 x 2048 each, or 1024 x 1024 with a lower [graphics quality](#graphics-quality) |
 | Spot Light Shadows | 64 | At once, 16 by default (see `MaxLightShadows`). The spot lights which are largest on screen are used first. Point lights do not cast shadows yet |
 | Particles | 262,144 | Shared by all emitters. New particles are not emitted while this is full |
 | Particle Emitters | 1,024 | |
@@ -165,6 +169,22 @@ var origin = camera.GetPosition(entity.Get<Transform3D>());
 if (engine.Physics.CastRay(origin, camera.GetForwardDirection(), maxDistance: 3f, out var hit)) Use(hit.Entity);
 ```
 
+There are two components that move a camera:
+
+| Component | Description |
+| -- | -- |
+| `CameraController` | Orbits around a point, for editors and looking at things. Set `IsActive` to `false` while a menu is open |
+| `FirstPersonController` | Looks around with the mouse and walks with a [`CharacterController`](#characters). Only does so while the cursor is captured, see `engine.Window.CaptureCursor` |
+
+A child of the camera moves along with it and turns left and right, but does not look up and down. This is because the transform of a player is also used for its body, which should not tip over when looking at the ground. For anything that should stay at the same place on the
+screen, such as what a player holds, use `AttachedToCamera` instead:
+
+```csharp
+lantern.Add(new AttachedToCamera(camera, new Vector3(0.5f, -0.35f, -1.1f), Quaternion.Identity));
+```
+
+The position is to the right, up and back from the camera, and without a rotation -Z points to where it looks. This is applied after everything has been updated, so it never lags a frame behind. The `NearPlane` of the camera is 0.1 by default, lower it if parts of what you hold are cut off.
+
 ### Orthographic Cameras
 
 The projection of a camera is either a `PerspectiveProjection` or an `OrthographicProjection`. The latter shows everything at the same size no matter how far away it is, which is what you want for a map or an isometric game:
@@ -183,6 +203,22 @@ A few parts of the renderer work differently without perspective:
 - The camera looks in the same direction everywhere, so the sky behind the scene is a single color
 
 A camera can also look straight down. There is no up in the world to turn the image by in this case, so the yaw of the camera decides what is at the top of the screen.
+
+### 2D Games
+
+There is no separate renderer for 2D. A sprite is a flat mesh with an unlit material, seen by an orthographic camera, so everything else in the engine still works with it. A few things are different from a 3D game:
+
+- Set the `Sampler` of materials to `SamplerType.NearestClamp`, pixel art is blurry otherwise.
+- Set `IsToneMapped` to `false` on the `HDREffect`. It makes bright light fit on the screen, which also changes the colors of everything that isn't light. Without it you get exactly the colors of your textures. Leave out `BloomEffect` as well, unless you want white things to glow.
+- `GetRay` on the camera gives you what is below the mouse. Without perspective the origin is already the position in the world. It works for 3D as well, pass the result to `CastRay` to find out what was clicked.
+
+If you draw on the CPU, such as for a map or a simulation, `WritePixels` replaces everything in a texture. This can be done in every frame:
+
+```csharp
+engine.GraphicsContext.WritePixels(texture, colors);
+```
+
+The Falling Sand scene of the playground does all of this. We don't have a way to draw a lot of small sprites from one texture yet.
 
 ### Automatic Instancing
 
@@ -252,6 +288,113 @@ _sceneRenderer.Pipelines.RegisterPipeline(RenderPassType.Scene, MyMeshType.Terra
 
 Materials will use the pipeline without a variant if there isn't one registered for theirs. There can be up to 32 mesh types. To load your type from model files as well,
 pass an `IVertexProcessor` when registering the layout.
+
+### Wireframe
+
+Set `IsWireframe` on the engine to only draw the edges of triangles, in any scene and with any material. This makes it easy to see when a level of detail changes, or if a mesh has a lot more triangles than it needs. How triangles are filled is a part of the pipeline, so the ones in use are created again when this changes. That frame takes a bit longer, which is fine for something that is only for debugging. The sky, billboards, particles and shadows stay as they are.
+
+### Graphics Quality
+
+A laptop with an integrated GPU has a fraction of the speed of a desktop, so the same settings can't work well on both. `engine.Quality` changes the parts of the renderer that take the most time on a slow GPU:
+
+| | Low | Medium | High |
+| -- | -- | -- | -- |
+| Resolution of the scene | 2/3 of the window | Full | Full |
+| Multisampling | 2x | 2x | 4x |
+| Sun shadow maps | 1024 x 1024 | 1024 x 1024 | 2048 x 2048 |
+| Shadow maps of all other lights | 2048 x 2048 | 2048 x 2048 | 4096 x 4096 |
+| Samples for ambient occlusion | 8 | 16 | 16 |
+
+By default this is low for integrated GPUs and high for everything else. Set `Quality` within your `EngineConfig` to choose it yourself, or change it at any time from your settings menu. The UI is always drawn at the full resolution of the window, as small text would be hard to read otherwise.
+
+We only have three steps on purpose. Each combination of settings has to look good and be tested, which is not possible if all of them can be changed on their own. What a game can choose freely are the effects, see [Turning Effects On & Off](#turning-effects-on--off).
+
+### Lights
+
+A light is an entity with a `LightComponent`. There are three types of them, each with a method that creates it:
+
+| Type | Description |
+| -- | -- |
+| `Directional` | Reaches everything from the same direction, use this for the sun. The first one in the world is the sun of the [sky](#sky) and has [shadows](#sun-shadows) |
+| `Point` | Shines in all directions |
+| `Spot` | A cone towards where the entity faces, which is +Z without a rotation. Can have [shadows](#light-shadows) |
+
+```csharp
+world.CreateLight("sun", LightComponent.Directional(color, intensity: 2.5f), Vector3.Normalize(new Vector3(-0.5f, -1f, -0.3f)));
+world.CreateLight("bulb", LightComponent.Point(color, intensity: 6f, range: 12f, radius: 0.1f), position);
+world.CreateLight("lamp", LightComponent.Spot(color, intensity: 20f, range: 15f, outerAngle: 40f, innerAngle: 20f) with { CastsShadows = true }, position, pointingDown);
+```
+
+- A directional light has no position, so it shines along the one of its transform. This has to have a length of one, as both the brightness and the sun in the sky will be wrong otherwise
+- The `Range` is where a light has completely faded out, at a quarter of it the light has about half of its brightness. Keep it as short as you can, a light that does not reach a pixel costs almost nothing
+- The `Radius` is how large the light itself is. Larger lights have larger highlights and a softer edge between the lit and the dark side of an object, but aren't any brighter
+
+On top of these there is a light that comes from everywhere, which you can set with `AmbientColor` and `AmbientIntensity` on the `SceneRenderer`. Without it anything that no light reaches would be black.
+
+### Sky
+
+Without a sky everything behind the scene is black. Set one on the `SceneRenderer`, and change its colors at any time to follow the time of day:
+
+```csharp
+sceneRenderer.Sky = new Sky
+{
+    ZenithColor = new Vector3(0.1f, 0.28f, 0.7f),
+    HorizonColor = new Vector3(0.5f, 0.68f, 0.9f),
+    StarBrightness = 0f,
+};
+```
+
+This is a simple gradient with the sun and stars on top of it. The sun is always where the directional light comes from and has the same color, so you only need to move the light. `SunSize` is how large it is, and `SunGlow` how much brighter the sky is around it.
+
+With a low `SunVisibility` the sun is behind clouds: it glows less in both the sky and the fog, and has a weaker lens flare. The light on objects does not change with it, as only your game knows how much of it should come through the clouds.
+
+The sky also does not light the scene by itself, so change the ambient light together with it. Set `HasHorizon` to `false` when there is no ground, such as in space.
+
+### Particles
+
+Fire, smoke, rain and sparks are made of particles. Add a `ParticleEmitter` to an entity, or use `CreateParticles`:
+
+```csharp
+world.CreateParticles("smoke", new ParticleEmitter
+{
+    Rate = 14f,
+    MinAge = 3f,
+    MaxAge = 5f,
+    MinVelocity = new Vector3(0.1f, 1f, -0.1f),
+    MaxVelocity = new Vector3(0.4f, 1.5f, 0.1f),
+    MinSize = 0.5f,
+    MaxSize = 0.9f,
+    EndScale = 3.5f,
+    FadeIn = 0.25f,
+    StartColor = new Vector4(0.2f, 0.2f, 0.2f, 0.22f),
+    EndColor = new Vector4(0.3f, 0.3f, 0.3f, 0f),
+}, position);
+```
+
+| Settings | What They Change |
+| -- | -- |
+| `Rate`, `MinAge`, `MaxAge` | How many there are per second, and how long each of them lasts |
+| `Shape`, `ShapeSize` | Where they start |
+| `MinVelocity`, `MaxVelocity`, `Spread` | How they start to move. The velocity rotates together with the entity, and `Spread` moves them away from its center |
+| `GravityScale`, `Drag`, `Turbulence` | What moves them after that. With a negative gravity they rise |
+| `MinSize`, `MaxSize`, `EndScale` | How large they are, and how much of this is left at the end |
+| `StartColor`, `EndColor`, `FadeIn` | Their color and opacity. More than 1 makes them glow |
+| `Spin`, `Stretch` | Turns them, or makes them as long as the way they move, such as for sparks and rain |
+| `Collides`, `Bounce`, `MaxAgeAfterHit` | What happens when they hit something. A short `MaxAgeAfterHit` is good for drops of water that splash |
+| `Softness` | From which distance to a surface they fade out, as there would be a hard line where the two meet otherwise |
+| `IsAdditive` | Adds them to what is behind instead of covering it. Use this for anything that glows |
+| `Texture` | What they look like, a soft circle by default |
+
+`Burst` emits a number of particles at once, such as for an explosion. An emitter with a `Rate` of 0 does nothing except for its bursts.
+
+Particles only exist on the GPU. The CPU sends how many new ones there are and nothing else, so an emitter with ten thousand particles costs your game as much as one with ten. There are a few things that follow from this:
+
+- Your game can't know where a particle is. If something has to be hit, use a body or a ray cast for it and particles only for how it looks
+- Collisions use the depth of the scene, which only has what the camera can see. Particles will fall through anything that is hidden behind something else
+- Particles stay in the world when their emitter moves or is deleted, so the smoke of a rocket is left behind it. For something that has to move with an entity, such as a muzzle flash, use a small mesh instead
+- Lights have no effect on particles. Match their color to how bright the scene is, or smoke will glow at night
+
+`sceneRenderer.Particles.Clear` removes all of them at once, which you want to do when switching between levels.
 
 ### Custom Material Shaders
 
@@ -357,7 +500,7 @@ The Materials scene in the playground has stylised water next to the water of th
 
 ### Post Processing
 
-The scene is drawn to an HDR texture (`RGBA16Float` by default) with 4x MSAA, and is never shown directly. A chain of effects is responsible for turning this into the final image, so you will always need at least one. This is generally
+The scene is drawn to an HDR texture (`RGBA16Float` by default) with MSAA (4x on high [quality](#graphics-quality)), and is never shown directly. A chain of effects is responsible for turning this into the final image, so you will always need at least one. This is generally
 `HDREffect`, which maps the scene to the range of colors a display can show.
 
 Effects are executed in the order they are added:
@@ -420,6 +563,9 @@ sceneRenderer.PostProcessing.SetEnabled(fog, false);
 
 It is then skipped entirely and costs nothing on the GPU. Any effect that reads its output gets its first input instead, so the rest of the chain does not have to know about it. This is why the first value of the `Inputs` enum should be the image that an effect
 changes. Effects such as `SSAOEffect` don't change an image but create something new, turn these off together with whatever reads them.
+
+Effects can also skip themselves if their settings mean they would not change anything. For example, fog with a `Distance` of 0 or bloom with an `Intensity` of 0 is not drawn at all, so you don't need to turn these off yourself. Your own effects can do the same by overriding
+`HasEffect`. This should only depend on settings and not on what the camera is looking at, as the chain may need different textures every time it changes. Ambient occlusion can't know if a scene has any use for it, so turn it off for 2D games.
 
 The last effect that is on draws to the window. This allows for alternatives, add both `HDREffect` and `RetroEffect` and only turn on one of them.
 
@@ -698,7 +844,7 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID)
 ### Sun Shadows
 
 The sun reaches everything in the scene, so a single shadow map would either run out of detail up close or not reach very far. Instead we use cascaded shadow maps (CSM). What the camera sees is split by distance into 4
-cascades, each with a 2048 x 2048 shadow map of its own. The closest cascade covers a small area in a lot of detail, while the last one covers most of the view.
+cascades, each with a shadow map of its own (2048 x 2048 on high [quality](#graphics-quality)). The closest cascade covers a small area in a lot of detail, while the last one covers most of the view.
 
 The first directional light is used as the sun, and is the only one with shadows. With the default `ShadowDistance` of 200 the cascades end at roughly 9, 24, 61 and 200 units from the camera. Lowering this distance will give you more detailed shadows, as the same
 shadow maps have to cover less.
@@ -815,7 +961,7 @@ Each cell has a bit for every light, so there is no limit to how many lights can
 
 Everything needed to look up shadows within a shader. This is a constant buffer which contains the view projection matrix of each cascade, along with up to 64 spot lights which currently have shadows.
 
-All spot lights share a single shadow map atlas (4096 x 4096 by default, see `LightShadowAtlasSize`). Each light gets a square within this based on how large it is on screen, between 128 x 128 and 1024 x 1024.
+All spot lights share a single shadow map atlas (4096 x 4096 on high [quality](#graphics-quality), 2048 x 2048 otherwise). Each light gets a square within this based on how large it is on screen, between 128 x 128 and 1024 x 1024.
 
 ### Scene
 
@@ -884,6 +1030,44 @@ var lamp = world.CreateLight("lamp", LightComponent.Point(color, intensity: 2f, 
 
 These return a normal entity, so add whatever else it needs afterwards.
 
+### Components That Update
+
+A component is a struct with some data. If it implements one of the update interfaces of Frent, its `Update` method runs once per frame for every entity that has it:
+
+```csharp
+public record struct Spin(float Speed) : IUniformUpdate<Time, Transform3D>
+{
+    [Update]
+    public readonly void Update(Time time, ref Transform3D transform) =>
+        transform.Rotation *= Quaternion.CreateFromAxisAngle(Vector3.UnitY, Speed * time.DeltaTime);
+}
+```
+
+The interface decides what the method gets: other components of the same entity (`IUpdate`), the entity itself (`IEntityUpdate`), a uniform (`IUniformUpdate`), or both of the latter (`IEntityUniformUpdate`). A uniform is something that exists once for the whole world, such as `Time` or the `PhysicsWorld`.
+Entities without all of the other components will throw an exception, so [require](#required-components) them.
+
+`IInitable` and `IDestroyable` add an `Init` and a `Destroy`, for when the component is added and removed. Use these for anything that is not garbage collected, such as releasing an asset.
+
+### Order Of A Frame
+
+What a frame does always happens in the same order. Knowing this helps when something seems to be a frame late:
+
+| | Step | Good For |
+| -- | -- | -- |
+| 1 | Loaded assets and network messages arrive | |
+| 2 | `IApp.EarlyUpdate`, then `[EarlyUpdate]` | Telling the physics what to do |
+| 3 | Physics runs, as many steps as are needed | |
+| 4 | `IApp.Update` | Most of your game, such as reading [events](#events) |
+| 5 | Physics moves the transforms of its bodies | |
+| 6 | `[Update]` | Components, which see where everything is in this frame |
+| 7 | Cameras turn, and what is attached to them follows | |
+| 8 | Changes are sent over the network | |
+| 9 | Transforms and visibility of children are worked out | |
+| 10 | `IApp.LateUpdate`, then `[LateUpdate]` | Sending data to the GPU. `GlobalTransform` is up to date from here on |
+| 11 | All events are removed, and `IApp.Render` draws the frame | The scene, and then the UI |
+
+A `GlobalTransform` that you read before step 10 is the one of the previous frame. Changing a `Transform3D` in step 10 or later will only be visible in the next one.
+
 ### Required Components
 
 Some components do nothing without others. A `Renderable` can only be drawn if we know where it is, if it's visible and what the GPU needs to know about it. Having to list all of these every time is easy to get wrong, and missing one means that nothing shows up without any error. Because of this
@@ -949,7 +1133,7 @@ level.Dispose();
 
 ## Multithreading
 
-Work that is done for each object is spread over up to 8 threads: updating transforms and visibility, preparing the instances for the GPU, and sampling animations. Entities with a parent (`ChildOf`) are still updated on a single thread, as is everything a game does in its own update.
+Work that is done for each object is spread over up to 8 threads: updating transforms and visibility, preparing the instances for the GPU, and sampling animations. This includes entities with a parent (`ChildOf`). Everything a game does in its own update runs on a single thread.
 
 Games can use the same for their own systems with `RunParallel`, which splits the entities of a query over the threads and returns once all of them are done. The work is a struct that implements `IComponentJob`, with the components as spans:
 
@@ -1050,7 +1234,7 @@ The type decides who moves the entity:
 
 A `PhysicsShape` can be a box, sphere, cylinder, capsule, mesh or height field. Sizes are always the full size and not half of it, except for a radius. The scale of the transform is not applied to shapes, so create them in the size that you need. Many bodies can use the same shape, which is worth doing as it saves both memory and the time to create them.
 
-`Combine` creates one shape out of several, with `WithOffset` to put each of them where it belongs. Meshes and height fields only work for static bodies.
+`Combine` creates one shape out of several, with `WithOffset` to put each of them where it belongs. Meshes and height fields only work for static bodies. A mesh needs at least one triangle with an area, creating the shape throws an exception otherwise.
 
 ### Ray Casts
 
@@ -1098,6 +1282,36 @@ Bodies fall asleep once they stop moving, which saves a lot of time. For Jolt th
 `ImpactSpeed` is how fast the two moved towards each other. It does not say how much of an effect that had, a heavy vehicle barely notices a crate at the same speed. Take the `Mass` of both into account if that matters, such as for the volume of a sound.
 
 Physics runs after `EarlyUpdate`, so read these events in any of the later updates. There can be several steps in one frame, or none at all.
+
+### Fast Bodies
+
+Physics moves in steps, and only looks at where a body is at the end of each. A small ball that is thrown hard moves further than its own size in a single step, so it can be in front of a wall in one and behind it in the next. The ground is even easier to miss, as a height field is only a surface with nothing below it.
+
+Set `IsFast` when creating the body to also check what is in between. This takes longer to simulate, so only use it for what really is small and fast:
+
+```csharp
+ball.Add(new PhysicsBody(PhysicsShape.CreateSphere(0.15f), BodyType.Dynamic) { Mass = 5f, IsFast = true });
+```
+
+### Characters
+
+People don't move like boxes. They stop as soon as they want to, don't fall over, and walk up a stair instead of bumping into it. A `CharacterController` takes care of all this:
+
+```csharp
+entity.Add(new CharacterController(height: 1.8f, radius: 0.3f));
+
+ref var character = ref entity.Get<CharacterController>();
+character.TargetVelocity = direction * 4f;
+if (wantsToJump) character.Jump();
+```
+
+It keeps walking until `TargetVelocity` is set to something else, and `IsOnGround` tells you if it's standing on something. The transform is at its feet, so that it can be placed on the ground without having to know how tall it is.
+
+There are no controls in here, as an enemy needs to walk as well. For a player add a `FirstPersonController`, which reads the keys and sets the velocity for you.
+
+A character stands still on a slope. Gravity would slowly pull it down even when it's told not to move, so we only apply gravity while it's in the air. It does stay on the ground when walking down a slope or stairs. The physics moves it up a whole stair at once, which we spread over a few steps so that the camera doesn't jump.
+
+To move a character somewhere else use `Teleport`, or add a `TransformRequest` to its entity. Changing the transform has no effect, as the character sets it again in the same frame.
 
 ### Joints
 
@@ -1177,44 +1391,118 @@ Position, rotation and scale of each bone are blended on their own and only then
 
 The whole skeleton always plays the same clips. There are no masks yet (such as waving while running), and no blending by a value such as the speed of a character.
 
+## Audio
+
+Sounds are loaded like any other [asset](#assets). There are two ways to play one:
+
+```csharp
+var steps = engine.Assets.Load<AudioSource>("Assets/Audio/step.wav");
+
+// Once, either everywhere or at a position
+engine.Audio.Play(click);
+engine.Audio.PlayAt(steps, position, volume: 0.5f, pitch: 1.1f);
+
+// For as long as the entity exists
+world.CreateSound("river", new AudioPlayer(river) { IsLooping = true, MinDistance = 4f }, position);
+```
+
+Use `PlayAt` for anything short that only has to be started. There can be 64 of these at once, any more are skipped. Changing the `pitch` a little each time is an easy way to make footsteps sound less like a machine.
+
+An `AudioPlayer` belongs to an entity. It moves together with it and stops when it's deleted, and everything except for the sound itself can be changed at any time, such as the pitch of an engine. Set `IsSpatial` to `false` for music, which should be the same everywhere.
+
+What the player hears depends on where the `AudioListener` is, so add one to your camera. There can only be one at a time. A sound is at its full volume up to its `MinDistance` and half as loud at twice of that, so large things should have a larger one. `engine.Audio.Volume` changes everything at once, for the settings menu.
+
+If a computer has no audio device then nothing is heard, but sounds still go on and end as usual. Your game doesn't have to check for this.
+
+## Networking
+
+`engine.Network` shares entities between players, using [LiteNetLib](https://github.com/RevenantX/LiteNetLib). One of the players is the host and the others join. An entity is shared by adding `Networked` to it:
+
+```csharp
+var network = engine.Network;
+
+// Once, before connecting, and in the same order for everyone
+network.RegisterKind("player", (world, player) => CreateCharacter(world, player));
+network.SyncComponent<Health>();
+
+network.Host(); // Or network.Join("192.168.0.10")
+
+// Everyone else now creates a "player" as well, which follows this one
+entity.Add(new Networked("player"));
+```
+
+Only the player that added an entity can change it, for everyone else it's a copy (`IsRemote`). This means that your own character reacts to your keys right away, without having to wait for the host. The copies are gone once the entity is deleted or its player leaves.
+
+How an entity looks is not sent, only its kind. Each player creates it in their own way, so your own character can be a camera while the others see a person.
+
+### Synced Components
+
+`Transform3D` is always synced, for any others call `SyncComponent`. We compare them 30 times per second and only send what has changed:
+
+- A component is sent the way it is in memory, so it can't contain references, handles or entities. Those mean something else on every computer
+- While something is moving, changes are sent in a way where they can get lost, as the next one is on its way already. Once it stops we send where it ended up and make sure that this arrives, so what everyone has is the same in the end
+- Others are shown 100 ms in the past. This way there is nearly always a newer position to move towards, and movement stays smooth even if one gets lost
+- Pass an `Interpolator` for components of your own that should change smoothly, and `isValid` to check what others send. Whoever sends something wrong is disconnected
+
+### Messages
+
+For things that happen once, such as a line in a chat, there are messages:
+
+```csharp
+network.RegisterMessage<ChatMessage>((player, message) => Show(player, message));
+
+network.SendToHost(message);
+network.SendToOthers(message);
+```
+
+These always arrive, in the order they were sent. When something is up to everyone, such as the time of day, let the host own it and have the others ask for a change with `SendToHost`. The host and a player without a connection handle this right away, so a game that is played alone uses exactly the same code.
+
+### Connections
+
+The host uses UDP port 7777 by default. Within the same network this just works (once the firewall is told to allow it), but playing over the internet needs the port to be forwarded to the host. Players who have registered something else can't join, as they would not understand each other.
+
+`Connected`, `Disconnected`, `PlayerJoined` and `PlayerLeft` tell you what is going on, and `Ping` how long an answer from the host takes.
+
+Nothing is encrypted and there is no protection against cheating, as each player decides on their own what their entities do. This is fine for playing with friends, but not for a competitive game.
+
 ## Input
 
 `Input` has the keys and mouse buttons. It's updated once at the start of each frame, so everything within a frame sees the same:
 
 ```csharp
 // Once for each press
-if (Input.WasPressed(VirtualKey.Space)) character.Jump();
+if (Input.WasPressed(Key.Space)) character.Jump();
 
 // For as long as it's held
-if (Input.IsDown(VirtualKey.LeftButton)) Shoot();
+if (Input.IsDown(Key.LeftButton)) Shoot();
 
 // -1, 0 or 1
-vehicle.Steering = Input.GetAxis(VirtualKey.A, VirtualKey.D);
+vehicle.Steering = Input.GetAxis(Key.A, Key.D);
 ```
 
 There is also `WasReleased`. A key can be pressed and let go within a single frame, which happens more than you would think when a game runs at 30 FPS. In this case `WasPressed` and `WasReleased` are both true and `IsDown` is false, so use `WasPressed` for anything that must not be missed.
 
-All keys are up while the input is meant for something else: another app, a text field or the debug windows. If a key is still held afterwards then `IsDown` is true again, but it doesn't count as a new press. Otherwise closing a text field with Enter would also use whatever else is on that key.
+All keys are up while the input is meant for something else: another app, the UI or the debug windows. If a key is still held afterwards then `IsDown` is true again, but it doesn't count as a new press. Otherwise closing a text field with Enter would also use whatever else is on that key.
 
 ### Key Bindings
 
-Every method takes a `KeyBinding`, which is a key with an optional alternative. A `VirtualKey` is converted to one by itself. Keep these in your settings if players should be able to change them:
+Every method takes a `KeyBinding`, which is a key with an optional alternative. A `Key` is converted to one by itself. Keep these in your settings if players should be able to change them, the [UI](#controls) has a `KeyButton` for this:
 
 ```csharp
-var forward = new KeyBinding(VirtualKey.W, VirtualKey.Up);
+var forward = new KeyBinding(Key.W, Key.Up);
 
 if (Input.IsDown(forward)) Accelerate();
 ```
 
-`FirstPersonController` and `CameraController` have their bindings in `Keys`. A binding of `VirtualKey.None` turns something off:
+`FirstPersonController` and `CameraController` have their bindings in `Keys`. A binding of `Key.None` turns something off:
 
 ```csharp
 ref var controller = ref camera.Get<FirstPersonController>();
 
-controller.Keys = controller.Keys with { Jump = VirtualKey.RightButton, Run = VirtualKey.None };
+controller.Keys = controller.Keys with { Jump = Key.RightButton, Run = Key.None };
 ```
 
-A `VirtualKey` is what a key means and not where it is, so WASD is in a different place on a French keyboard. This is one more reason to let players change them.
+A `Key` is what a key means and not where it is, so WASD is in a different place on a French keyboard. This is one more reason to let players change them.
 
 Gamepads are not supported yet.
 
@@ -1222,29 +1510,157 @@ Gamepads are not supported yet.
 
 `engine.Window.ToggleFullscreen` switches between a window and covering the whole display, Alt+Enter does the same in every game. This is always borderless and never exclusive fullscreen, so switching to another app is instant and the resolution of the display doesn't change.
 
-[`Input`](#input) is about the keys themselves, which is what you want for controls. It doesn't know which character they type, as this also depends on Shift and other keys. For text there is `engine.TextInput`, which is called with each character while `IsTextInputActive` is set. All keys are up for
-`Input` in the meantime, so the player doesn't walk away while typing a W.
-
-`TextField` is a control for this, similar to `Button` and `Toggle`. It keeps the text and draws it, while your game decides when it's active:
+[`Input`](#input) is about the keys themselves, which is what you want for controls. It doesn't know which character they type, as this also depends on Shift and other keys. For text there is `TextField`, which our [UI](#user-interface) shows and passes the characters on to:
 
 ```csharp
 private readonly TextField _name = new(maxLength: 32);
 
-public void Initialize(NebulaEngine engine)
-{
-    engine.TextInput += (_, character) => _name.Type(character);
-}
-
-public void Update(NebulaEngine engine, float deltaTime)
-{
-    engine.IsTextInputActive = _name.IsActive;
-}
-
-// Within your Clay layout
-if (_name.Create(Clay.Id("Name"u8), "Your name"u8, new())) _name.IsActive = true;
+// Within your UI
+if (_ui.TextField("Name"u8, _name, "Your name"u8)) SaveName(_name.Text);
 ```
 
+This returns true when Enter is pressed. Typing starts when the field is clicked or reached with the keys, and ends with Enter, Escape or a click somewhere else. Set `IsActive` to start or end it yourself, such as for a chat that opens with a key. It works like any other text field: you can select with the mouse or Shift, and Ctrl+A, C, X and V do what you expect. All keys except for F1 to F24 are up for `Input` in the meantime, so the player doesn't walk away while typing a W.
+
 The default font only contains the characters of ASCII, so `TextField` ignores all others for now.
+
+### Other Operating Systems
+
+Nebula runs on Windows (x64 and arm64) and macOS (Apple Silicon and Intel). Games don't need any code for this: `Window` and `Key` are our own types, and only a few places know which system they are on. `Platform` and `GraphicsBackend` choose what is used:
+
+| | Windows | macOS |
+| -- | -- | -- |
+| Window and input | `Nebula.Windowing.Win32` | `Nebula.Windowing.Mac` |
+| Graphics, behind `IGraphicsContext` | `Nebula.Graphics.D3D12` | `Nebula.Graphics.Metal` |
+
+Shaders are written once in Slang, which compiles them to DXIL or Metal. Assets are cooked for the system that you publish for. The playground can take a picture of all of its scenes, which we compare between the two to find out if one of them draws something differently.
+
+This is why there is a `Key` instead of the `VirtualKey` of Windows: it was in the code of every game, so none of them could have been moved to another system. A window converts its own messages to keys, characters and movement of the mouse, and the engine never gets to see a message. A test goes through all of the code to make sure that it stays this way, as a call to Windows is easily added without noticing.
+
+## User Interface
+
+A `UIContext` is all you need for menus and everything else that is on top of the world. There are no objects for buttons or panels to keep in sync with your game. You describe the whole UI in every frame instead, and a control returns right away whether it was used:
+
+```csharp
+private UIContext _ui = default!;
+private float _volume = 0.8f;
+private bool _isMuted;
+
+public void Initialize(NebulaEngine engine) => _ui = new UIContext(engine);
+
+// At the end of your rendering, once everything else is in the surface texture
+_ui.BeginFrame();
+
+using (_ui.Panel("Settings"u8, new() { Width = 400, Padding = 24, Gap = 12, Direction = Direction.Down }))
+{
+    _ui.Heading("Settings"u8);
+    _ui.Text($"Volume: {_volume * 100f:0}%");
+    _ui.Slider("Volume"u8, ref _volume, 0f, 1f);
+    _ui.Toggle("Muted"u8, "Muted"u8, ref _isMuted);
+
+    if (_ui.Button("Save"u8, new() { Kind = ButtonKind.Primary })) Save();
+}
+
+_ui.EndFrame(surfaceTexture);
+```
+
+Everything that opens something is closed at the end of its `using`. Sizes are for a window that is `ReferenceSize` large (1920 x 1080), and are scaled for all others. Call `Dispose` once you don't need it anymore.
+
+The User Interface scene of the playground shows everything there is.
+
+### Layout
+
+`Element` is a plain box, and `ElementStyle` describes how it looks and where its children go. They are placed next to each other, or below each other with `Direction.Down`. A `Size` is one of these:
+
+- `Fit` is as large as the children, which is the default
+- `Grow` takes up what is left, and shares it with others that do
+- `Fraction` is a part of the parent
+- A number is always that large
+
+`Floating` takes an element out of the layout and attaches it to the window or its parent, such as for a crosshair. With `AttachedTo` it can be any other element, which has to be added before it. A higher `Layer` is above others. Also set `IsClickThrough` if it shouldn't keep the cursor away from what is below it.
+
+`AspectRatio` keeps the ratio between the sides if you only set one of them, and `LinesBetween` adds a line between all children. `Opacity` makes an element more transparent together with everything in it. Letters and boxes are still drawn one by one, so you can see a panel through the buttons on it.
+
+### Images
+
+`Image` shows a texture, and `ElementStyle.Image` puts one behind the content of an element. A `UIImage` can also have a `Tint`, or a `Region` to only show a part of the texture. This way all of your icons can be in a single one:
+
+```csharp
+_ui.Image(new UIImage(TextureRef.FromHandle(_icons)) { Region = new ImageRegion(64, 0, 64, 64), Tint = _ui.Theme.Accent }, 32, 32);
+```
+
+Set `Borders` for the frame of a panel. Its corners keep their size and only what is between them is stretched, so the same small texture works for a panel of any size. `BorderScale` makes them larger.
+
+### Controls
+
+There are `Button`, `Toggle`, `Checkbox`, `RadioGroup`, `Tabs`, `Slider`, `Stepper`, `Dropdown`, `TextField`, `KeyButton`, `ProgressBar` and `RadialProgress`. For texts there are `Title`, `Heading`, `GroupLabel`, `Text` and `Hint`, and for everything around them `Panel`, `Well`, `FrostPanel`, `ScrollArea`, `Section`, `Tooltip` and `Dialog`. Nothing behind a dialog can be pressed.
+
+`Notify` shows a short message in the corner of the window for a few seconds. It's the only thing you call once instead of in every frame, so you can do so from anywhere in your game.
+
+Each control needs a `UIId` that no other one has, as this is how we find it again in the next frame. Use `new UIId("Item"u8, index)` within a loop. A button uses its text if you don't give it one.
+
+A press counts as soon as the mouse button is down, and belongs to the control it started on until it's released. This is why a slider can be dragged with the cursor far away from it, and why nothing else reacts in the meantime.
+
+Your game reads the same mouse, so scrolling through a list would also zoom the camera behind it. `UsesMouse` tells you when to leave the mouse to the UI:
+
+```csharp
+camera.Get<CameraController>().IsMouseActive = !_ui.UsesMouse;
+```
+
+This is while the cursor is on something visible, an `Element` that only arranges others doesn't count. While a button is held it stays with where it was pressed, so turning the camera doesn't stop once the cursor reaches a panel. It only changes with a frame of the UI, so don't leave out `BeginFrame` and `EndFrame` when there is nothing to show.
+
+### Keyboard
+
+Every control can be used without a mouse. Tab and Shift+Tab go through them in the order they were added, the arrow keys move to the closest one in a direction, and Enter or Space press it. The left and right keys change a slider or a stepper instead. Lists scroll to what has the focus, and it can't leave a dialog or an open dropdown.
+
+Your game has the same keys, so each press belongs to either the UI or the game until it's let go. The arrow keys, Enter and Space are only for the UI once something has the focus, which starts with Tab and ends with Escape or a click. In a dialog the arrow keys start it as well, as there is nothing else to move. While the cursor is captured the game gets all of them. You don't have to check any of this, a key that the UI has used is up for `Input` and isn't passed on to `KeyUp`.
+
+Escape is still for your game to close a dialog, as only your game knows whether it can be closed. Use `Focus` if a menu should start with a certain control.
+
+### Appearing & Disappearing
+
+Frosted panels, dialogs, lists and tooltips fade in and out, except for frosted panels inside of another panel. Those are often replaced by another one at the same place (such as with tabs), and you would see both of them at once. You don't have to do anything for this, leave them out as usual when they are closed. For any other element, set a `Transition`, which can also have an offset to slide in from:
+
+```csharp
+if (_isOpen)
+{
+    using (_ui.Panel("Inventory"u8, new() { Width = 400, Transition = new(new Vector2(0f, 20f)) })) DrawInventory();
+}
+```
+
+The UI is described again in every frame, so there is nothing left of a panel once your game doesn't add it anymore. We keep what was last drawn of it instead, and fade that out. It's only a picture, so it can't be pressed by accident while it disappears. [Clay](#clay) has transitions as well, but it would need the texts of a panel for longer than the frame they are for.
+
+`Transition.None` turns it off for a panel, and `TransitionDuration` of the theme is how long it takes.
+
+### Themes
+
+The look is inspired by [Tokamak](https://nicco.love/tokamak/design/). There are only a few surfaces, and each of them has a purpose:
+
+- Pastel is for panels that stay. It's opaque, with a hint of the accent color
+- A well is a step deeper, for lists, fields and tracks
+- Frost is like frosted glass, for what is only there for a moment or on top of the game
+- Glaze is for everything that can be pressed. The cursor lights it up before it gets there, so you can see what reacts to it
+
+Light comes from the top left. The borders of panels are brighter there, and a little at the opposite corner, like the edge of a sheet of glass. Buttons and switches have the same but fainter, as there are a lot more of them. Set `IsReflective` for an element of your own that should look like this.
+
+Colors fade, and everything that moves does so with a spring that never goes too far. It keeps its speed if the target changes on the way, so quickly switching something back and forth doesn't look broken.
+
+`UITheme.CreateDark` makes a theme from a single accent color. It's a record, so you can change parts of it:
+
+```csharp
+_ui.Theme = UITheme.CreateDark(UIColor.FromHex(0x7A4CF0)) with { ControlRadius = 4 };
+```
+
+The default font is [Inter](https://rsms.me/inter/), slightly bolder than usual as thin letters are hard to read on something dark. All digits have the same width, so a number that changes doesn't move what is next to it. The debug windows use the font that comes with ImGui instead, where every letter has the same width.
+
+Letters such as "AV" are closer together than others, as there would be a gap between them otherwise. This is called kerning, and uses the `kerning` lines of a `.fnt` file if it has any. Our font has none for digits, so that numbers keep their width. Pairs with a space are ignored in every font, because Clay measures words one by one.
+
+The game is blurred behind frost, which `IsFrosted` does for any element with a transparent background. We only blur the finished image once per frame, and not at all while no frost is visible. This means that only the game is behind it and never another element, as we would have to blur everything again for each layer of the UI. Lists and tooltips are nearly opaque because of this: they are mostly on top of panels, and would look like a hole in them.
+
+### Clay
+
+The layout is calculated by [Clay](https://github.com/nicbarker/clay), but it's internal and your game never sees it. Its types used to be in the code of every game, together with its rules: a text had to stay at the same address until the frame was drawn, which is easy to get wrong in C# and only fails sometimes. `UIContext` copies all texts, so you can use an interpolated string or a `stackalloc`. A test makes sure that nothing of Clay is public.
+
+A frame of the UI leaves nothing for the garbage collector. This includes `Text` with numbers in an interpolated string.
 
 ## Assets
 
@@ -1482,6 +1898,7 @@ There are a few things to keep in mind:
 - All textures, models and fonts within `Assets` are cooked, even if nothing is using them. It's worth removing any you don't need.
 - Setting `"cook": false` for a file in `assets.json` publishes the original, which is then loaded the same way as in a development build. Doing this for a model will also publish Assimp.
 - Set `CookAssets` to `false` within your project file to turn this off entirely. The source files and the shader compiler are published instead.
+- The code which cooks assets and compiles shaders is left out of published games, as nothing would use it. This makes them about 1 MB smaller, but it also means that a published game can not compile a shader itself.
 
 ### Custom Assets
 
@@ -1611,6 +2028,50 @@ This means that hot reloading looks at the copies in the output folder by defaul
 - `NEBULA_ASSETS_PATH`: The project folder, which contains `Assets`.
 - `NEBULA_ENGINE_PATH`: The root of the Nebula repository, for the shaders of the engine itself.
 
+
+## Testing & Debugging
+
+### Running Without A Window
+
+Set `Headless` within your `EngineConfig` to run a game without showing a window. It runs as fast as it can for a number of frames, and then saves the last one as a picture:
+
+```csharp
+Headless = HeadlessConfig.FromArguments(args),
+```
+
+```powershell
+MyGame.exe --headless picture.png --frames 120 --audio sound.wav
+```
+
+This is how we find out if a change broke something. Every frame takes 1/60 of a second no matter how long it really took, there is no input, and assets are loaded right away, so every run gives you the same picture. Only a few pixels along edges can change, as objects are not always drawn in the same order. Everything that
+would have been heard is saved as well when using `--audio`.
+
+### Debug View
+
+`DebugUI` shows what is in a running game: all entities and their components, the loaded assets, how long each pass takes and the settings of the renderer. It also takes care of [ImGui](https://github.com/ocornut/imgui), so you can add windows of your own:
+
+```csharp
+_debugUI = new DebugUI(engine, _sceneRenderer) { IsVisible = false };
+
+// Within your rendering
+_debugUI.BeginFrame();
+_sceneRenderer.Render(surfaceTexture, multiSampleTexture);
+
+if (ImGui.Begin("Enemies"u8)) ImGui.Text($"Count: {_enemyCount}");
+ImGui.End();
+
+_debugUI.Render();
+```
+
+A component that implements `IDebugComponent` decides what is shown for it. This is only meant for working on a game, use our [UI](#user-interface) for anything that players get to see.
+
+### Gizmos
+
+A `GizmoComponent` shows a box or a cone on top of the scene, for things that you can't see otherwise such as a trigger:
+
+```csharp
+trigger.Add(new GizmoComponent(GizmoType.Box, size, color));
+```
 
 ## Scene Format & Prefabs
 
