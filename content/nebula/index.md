@@ -320,12 +320,12 @@ A light is an entity with a `LightComponent`. There are three types of them, eac
 | `Spot` | A cone towards where the entity faces, which is +Z without a rotation. Can have [shadows](#light-shadows) |
 
 ```csharp
-world.CreateLight("sun", LightComponent.Directional(color, intensity: 2.5f), Vector3.Normalize(new Vector3(-0.5f, -1f, -0.3f)));
+world.CreateLight("sun", LightComponent.Directional(color, intensity: 2.5f), new Vector3(-0.5f, -1f, -0.3f));
 world.CreateLight("bulb", LightComponent.Point(color, intensity: 6f, range: 12f, radius: 0.1f), position);
 world.CreateLight("lamp", LightComponent.Spot(color, intensity: 20f, range: 15f, outerAngle: 40f, innerAngle: 20f) with { CastsShadows = true }, position, pointingDown);
 ```
 
-- A directional light has no position, so it shines along the one of its transform. This has to have a length of one, as both the brightness and the sun in the sky will be wrong otherwise
+- A directional light has no position, so it shines along the one of its transform. Only the direction of it matters and not how long it is, without any it shines straight down
 - The `Range` is where a light has completely faded out, at a quarter of it the light has about half of its brightness. Keep it as short as you can, a light that does not reach a pixel costs almost nothing
 - The `Radius` is how large the light itself is. Larger lights have larger highlights and a softer edge between the lit and the dark side of an object, but aren't any brighter
 

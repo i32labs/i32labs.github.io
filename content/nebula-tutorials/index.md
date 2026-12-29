@@ -117,7 +117,7 @@ public sealed class Game : IApp
 
         AddBox(world, "ground", _grass, new Vector3(0f, -0.5f, 0f), new Vector3(60f, 1f, 60f), BodyType.Static);
 
-        _sun = world.CreateLight("sun", LightComponent.Directional(new Vector3(1f, 0.95f, 0.85f), intensity: 2.5f), Vector3.Normalize(new Vector3(-0.5f, -1f, -0.3f)));
+        _sun = world.CreateLight("sun", LightComponent.Directional(new Vector3(1f, 0.95f, 0.85f), intensity: 2.5f), new Vector3(-0.5f, -1f, -0.3f));
 
         _camera = world.Create(
             new EntityName("camera"),
@@ -159,7 +159,7 @@ You should see a green field below a blue sky. Hold the right mouse button to lo
 - The scene is made of **entities**, and what an entity is depends on its **components**. The camera has a `Camera3D`, and moves because of the `CameraController`. The camera also needs a `Projection`, but as `Camera3D` [requires](/nebula/#required-components) one, a default one is added
 - Meshes and materials are **assets**. We only keep a `Handle` to them, so any number of entities can share the same cube
 - The cube has a size of one, so the scale of the transform is its real size. The physics doesn't know about the scale, which is why the shape has a size of its own
-- The sun shines along its position instead of being there. This has to be a direction with a length of one, or the sky would draw the sun wrong, so we call `Normalize`
+- The sun shines along its position instead of being there. Only the direction matters, how far away it is makes no difference
 - The scene is rendered in HDR and never shown directly, so there has to be at least one effect. The `HDREffect` turns it into what a display can show, and belongs at the end
 
 ## Walking Around
@@ -623,7 +623,7 @@ private void UpdateSun(float deltaTime)
     var (height, side) = MathF.SinCos((_hour - 6f) / 24f * MathF.Tau);
     var day = Math.Clamp(height * 4f, 0f, 1f);
 
-    _sun.Get<Transform3D>().Translation = -Vector3.Normalize(new Vector3(side, height, 0.4f));
+    _sun.Get<Transform3D>().Translation = -new Vector3(side, height, 0.4f);
     ref var light = ref _sun.Get<LightComponent>();
     light.Color = Vector3.Lerp(new Vector3(1f, 0.4f, 0.15f), new Vector3(1f, 0.95f, 0.85f), day);
     light.Intensity = 2.5f * day;
