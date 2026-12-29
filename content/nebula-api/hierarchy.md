@@ -10,7 +10,7 @@ summary = '''[`ChildrenComponentEnumerator<T>`](/nebula/api/hierarchy/#childrenc
 public ref struct ChildrenComponentEnumerator<T>
 ```
 
-All entities below another one that have a component, no matter how deep. Finish one of these loops before you start the next, as all of them share a list on each thread.
+All entities below another one that have a component, no matter how deep. Loops over them can be inside of each other.
 
 | Member | Description |
 | -- | -- |
@@ -18,6 +18,7 @@ All entities below another one that have a component, no matter how deep. Finish
 | `Entity Current { get; }` |  |
 | `ChildrenComponentEnumerator<T> GetEnumerator()` |  |
 | `bool MoveNext()` |  |
+| `void Dispose()` | Lets the next loop reuse the memory of this one. A foreach does this by itself. |
 
 ## ChildrenTagEnumerator\<T\> {#childrentagenumerator-1}
 
@@ -25,7 +26,7 @@ All entities below another one that have a component, no matter how deep. Finish
 public ref struct ChildrenTagEnumerator<T>
 ```
 
-All entities below another one that have a tag, no matter how deep. Finish one of these loops before you start the next, as all of them share a list on each thread.
+All entities below another one that have a tag, no matter how deep. Loops over them can be inside of each other.
 
 | Member | Description |
 | -- | -- |
@@ -33,6 +34,7 @@ All entities below another one that have a tag, no matter how deep. Finish one o
 | `Entity Current { get; }` |  |
 | `ChildrenTagEnumerator<T> GetEnumerator()` |  |
 | `bool MoveNext()` |  |
+| `void Dispose()` | Lets the next loop reuse the memory of this one. A foreach does this by itself. |
 
 ## DescendantsEnumerator {#descendantsenumerator}
 
@@ -40,7 +42,7 @@ All entities below another one that have a tag, no matter how deep. Finish one o
 public ref struct DescendantsEnumerator
 ```
 
-All entities below another one, no matter how deep. Finish one of these loops before you start the next, as all of them share a list on each thread.
+All entities below another one, no matter how deep. Loops over them can be inside of each other.
 
 | Member | Description |
 | -- | -- |
@@ -48,3 +50,4 @@ All entities below another one, no matter how deep. Finish one of these loops be
 | `Entity Current { get; }` |  |
 | `DescendantsEnumerator GetEnumerator()` |  |
 | `bool MoveNext()` |  |
+| `void Dispose()` | Lets the next loop reuse the memory of this one. A foreach does this by itself. |
