@@ -136,13 +136,17 @@ These are the passes that make up a frame, in order. The labels are what you wil
 | Culling | `Nebula::Pass::Dispatch` | A compute shader checks every instance against the view of the camera and each shadow cascade, and selects a level of detail |
 | Build Draws | `Nebula::Pass::BuildDraws` | Turns every group of visible instances into an indirect draw, see [Automatic Instancing](#automatic-instancing) |
 | Light Culling | `Nebula::Pass::LightCulling` | Finds which lights reach each part of the view, see [Light Clusters](#light-clusters) |
-| Sun Shadows | `Nebula::Pass::Shadow` | Draws depth from the direction of the sun, once for each cascade |
-| Light Shadows | `Nebula::Pass::LightShadow` | Draws depth from each spot light with shadows. These are culled in batches of 4, so there will be more culling and build draws passes in between |
+| Sun Shadows | `Nebula::Pass::Shadow0` to `Shadow3` | Draws depth from the direction of the sun, once for each cascade. The last one covers the largest area, so it usually takes the longest |
+| Light Shadows | `Nebula::Pass::LightShadow` | Draws depth from each spot light with shadows. These are culled in batches of 4, with a `LightDispatch` and `LightBuildDraws` pass before each |
 | Depth Pre Pass | `Nebula::Pass::Pre` | Draws only the depth of the scene |
 | Color | `Nebula::Pass::Color` | Draws the sky and the scene with all of its lighting, followed by transparent objects. Also outputs normals for use in effects |
 | Transparent | `Nebula::Pass::Transparent` | Draws transparent objects, only when one of them needs the depth of what is behind it (such as water). Otherwise they are part of the color pass |
 | Gizmos | `Nebula::Pass::Gizmos` | Draws debug shapes on top of the scene |
 | Post Processing | `Nebula::Pass::` and the name of the effect | Runs the chain of effects. Particles are drawn part way through this |
+
+Effects with more than one pass have a name for each. Bloom makes the image smaller with `BloomDown0` to `BloomDown5` and larger again with `BloomUp4` to `BloomUp0`, before `Bloom` adds it to the scene. A blur has `Horizontal` and `Vertical` at the end, and `UIBackdropDown` and `UIBackdropUp` are for the frosted glass of the UI.
+
+Passes with the same name are added up in the GPU debug window. We always measure these, as it only takes around 0.06 ms of CPU time each frame, and there was no difference in GPU time that we could measure.
 
 A few of these deserve more of an explanation.
 
@@ -380,23 +384,26 @@ Give the mesh levels of detail, as most of the blades are far away. They share t
 
 ```csharp
 // The first 9,000 indices are all of the blades, the others have fewer that are wider
-MeshLodData[] lods = [new(0, 9000, 1f), new(9000, 1500, 0.22f), new(10500, 750, 0.09f)];
+MeshLodData[] lods = [new(0, 9000, 1f), new(9000, 1500, 0.26f), new(10500, 750, 0.11f)];
 
 var grass = engine.Assets.Add(MeshData.Create("grass", MyMeshType.Grass, vertices, indices, lods));
 ```
 
-The last value is how large the mesh has to be on the screen, where a bounding sphere with a radius of 1 is half of the height. Below that the next level is used. The engine can't do this part for you, as simplifying a blade of grass only makes it disappear.
+The last value is how large the mesh has to be on the screen, where a bounding sphere with a radius of 1 is half of the height. Below that the next level is used, and the value of the first one is ignored. It can be more than 1 for something next to the camera. The engine can't do this part for you, as simplifying a blade of grass only makes it disappear.
 
 Blades are visible from both sides, so set `IsDoubleSided` on the material. The normal of the back is usually turned around, which makes half of the blades dark when all normals point up. `KeepsNormals` turns that off, and is a lot cheaper than having each triangle twice.
+
+Set `UsesSmallShadowFilter` as well. The [shadows of the sun](#filtering--bias) are smoothed by reading 64 texels for each pixel, or half of that when none of them are in a shadow. Nearly every pixel of a meadow is next to one, so at 4K this was about half of the color pass.
+With this setting only 16 are read. The edges are a bit sharper, but these are too small to see on a blade of grass. It works for any material, so leaves can use it too.
 
 These are the times of the scene on an RTX 3070 at 1080p, including the shadows and all effects:
 
 | Blades | Instances | Frame |
 | -- | -- | -- |
-| 1,036,800 | 2,304 | 4.5 ms |
-| 4,147,200 | 9,216 | 4.9 ms |
-| 16,588,800 | 36,864 | 5.7 ms |
-| 103,680,000 | 230,400 | 9.4 ms |
+| 1,036,800 | 2,304 | 3.2 ms |
+| 4,147,200 | 9,216 | 3.6 ms |
+| 16,588,800 | 36,864 | 4.2 ms |
+| 103,680,000 | 230,400 | 8.1 ms |
 
 The last one is close to the most instances there can be. More blades in each patch would go further, until the triangles are what takes the time.
 
