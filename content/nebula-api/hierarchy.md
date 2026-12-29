@@ -10,6 +10,8 @@ summary = '''[`ChildrenComponentEnumerator<T>`](/nebula/api/hierarchy/#childrenc
 public ref struct ChildrenComponentEnumerator<T>
 ```
 
+All entities below another one that have a component, no matter how deep. Finish one of these loops before you start the next, as all of them share a list on each thread.
+
 | Member | Description |
 | -- | -- |
 | `ChildrenComponentEnumerator(Entity root)` |  |
@@ -23,6 +25,8 @@ public ref struct ChildrenComponentEnumerator<T>
 public ref struct ChildrenTagEnumerator<T>
 ```
 
+All entities below another one that have a tag, no matter how deep. Finish one of these loops before you start the next, as all of them share a list on each thread.
+
 | Member | Description |
 | -- | -- |
 | `ChildrenTagEnumerator(Entity root)` |  |
@@ -35,6 +39,8 @@ public ref struct ChildrenTagEnumerator<T>
 ```csharp
 public ref struct DescendantsEnumerator
 ```
+
+All entities below another one, no matter how deep. Finish one of these loops before you start the next, as all of them share a list on each thread.
 
 | Member | Description |
 | -- | -- |

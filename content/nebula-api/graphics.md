@@ -10,6 +10,8 @@ summary = '''[`ComparisonSamplerType`](/nebula/api/graphics/#comparisonsamplerty
 public enum ComparisonSamplerType : uint
 ```
 
+Samplers that compare each texel to a depth and return how many pass, which gives shadows a soft edge. The numbers have to match the enum in `resources.slang`.
+
 | Value | Description |
 | -- | -- |
 | `ShadowLinear` | For standard PCF (Percentage Closer Filtering) shadows. Uses 'Less' comparison and Linear filtering to smooth shadow edges. |

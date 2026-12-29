@@ -10,9 +10,11 @@ summary = '''[`Assets<T>`](/nebula/api/nebula/#assets-1), [`EarlyUpdate`](/nebul
 public struct Assets.AssetsEnumerator
 ```
 
+Skips assets that are still loading or that failed. The handles it returns don't count as a reference.
+
 | Member | Description |
 | -- | -- |
-| `AssetsEnumerator(Assets<T> assets)` |  |
+| `AssetsEnumerator(Assets<T> assets)` | Skips assets that are still loading or that failed. The handles it returns don't count as a reference. |
 | `ValueTuple<Handle<T>, T> Current { get; }` |  |
 | `Assets.AssetsEnumerator GetEnumerator()` |  |
 | `bool MoveNext()` |  |
@@ -22,6 +24,8 @@ public struct Assets.AssetsEnumerator
 ```csharp
 public sealed class Assets<T>
 ```
+
+All loaded assets of one type, with a count of the references to each. Games mostly use [`AssetManager`](/nebula/api/assets/#assetmanager) instead, which has one of these for every type.
 
 | Member | Description |
 | -- | -- |

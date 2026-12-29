@@ -24,9 +24,11 @@ An event that is about two entities, such as a collision. It's only sent once, a
 public ref struct PairEvents.Enumerator
 ```
 
+Looks at each event from both sides, so one where both entities have the component comes up twice. Allocates nothing.
+
 | Member | Description |
 | -- | -- |
-| `Enumerator(ReadOnlySpan<TEvent> events)` |  |
+| `Enumerator(ReadOnlySpan<TEvent> events)` | Looks at each event from both sides, so one where both entities have the component comes up twice. Allocates nothing. |
 | `TEvent Current { get; }` |  |
 | `bool MoveNext()` |  |
 

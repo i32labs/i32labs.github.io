@@ -74,9 +74,11 @@ Plays animations on an entity with a skeleton. Use [`AnimationPlayer.Play`](/neb
 public readonly record struct AnimationQuaternion : IAnimationKey
 ```
 
+The rotation of a bone at one time, relative to its parent. `Interpolation` is what the file asks for, but we always blend linearly to the next key.
+
 | Member | Description |
 | -- | -- |
-| `AnimationQuaternion(double Time, Quaternion Value, AnimationInterpolation Interpolation)` |  |
+| `AnimationQuaternion(double Time, Quaternion Value, AnimationInterpolation Interpolation)` | The rotation of a bone at one time, relative to its parent. `Interpolation` is what the file asks for, but we always blend linearly to the next key. |
 | `double Time { get; init; }` |  |
 | `Quaternion Value { get; init; }` |  |
 | `AnimationInterpolation Interpolation { get; init; }` |  |
@@ -87,9 +89,11 @@ public readonly record struct AnimationQuaternion : IAnimationKey
 public readonly record struct AnimationVector : IAnimationKey
 ```
 
+The position or the scale of a bone at one time. `Interpolation` is what the file asks for, but we always blend linearly to the next key.
+
 | Member | Description |
 | -- | -- |
-| `AnimationVector(double Time, Vector3 Value, AnimationInterpolation Interpolation)` |  |
+| `AnimationVector(double Time, Vector3 Value, AnimationInterpolation Interpolation)` | The position or the scale of a bone at one time. `Interpolation` is what the file asks for, but we always blend linearly to the next key. |
 | `double Time { get; init; }` |  |
 | `Vector3 Value { get; init; }` |  |
 | `AnimationInterpolation Interpolation { get; init; }` |  |
@@ -99,6 +103,8 @@ public readonly record struct AnimationVector : IAnimationKey
 ```csharp
 public interface IAnimationKey
 ```
+
+Lets one search find the keys around a time, for both vectors and rotations. [`IAnimationKey.Time`](/nebula/api/animation/#ianimationkey) is in ticks, see [`AnimationClip.TicksPerSecond`](/nebula/api/animation/#animationclip).
 
 | Member | Description |
 | -- | -- |

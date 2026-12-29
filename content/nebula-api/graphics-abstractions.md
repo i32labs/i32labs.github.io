@@ -10,6 +10,8 @@ summary = '''[`ColorInfo`](/nebula/api/graphics-abstractions/#colorinfo), [`Comp
 public struct ColorInfo
 ```
 
+What a pipeline expects of a texture that it draws to. The format has to be the one of the texture in the pass.
+
 | Member | Description |
 | -- | -- |
 | `ColorInfo()` |  |
@@ -44,6 +46,8 @@ Runs compute shaders. Dispose it at the end of the pass.
 ```csharp
 public struct DepthInfo
 ```
+
+How a pipeline tests and writes depth. The scene has reversed depth, so use [`GpuCompareFunction.Greater`](/nebula/api/graphics-abstractions/#gpucomparefunction) there. The default keeps what is further away. None of our formats have a stencil.
 
 | Member | Description |
 | -- | -- |
@@ -105,6 +109,8 @@ How a shader uses a resource.
 public struct DispatchArguments
 ```
 
+One dispatch in a buffer for [`ComputePass.DispatchIndirect`](/nebula/api/graphics-abstractions/#computepass), so that the GPU can decide how much work there is. The first number reaches the shader as a constant, the same as for draws.
+
 | Member | Description |
 | -- | -- |
 | `uint MdiConstant` |  |
@@ -117,6 +123,8 @@ public struct DispatchArguments
 ```csharp
 public struct DrawIndexedArguments
 ```
+
+One draw in a buffer for [`RenderPass.DrawIndexedInstancedIndirect`](/nebula/api/graphics-abstractions/#renderpass), usually written by a compute shader. The layout is the same as `IndirectCommand` in `core.slang`.
 
 | Member | Description |
 | -- | -- |
@@ -133,6 +141,8 @@ public struct DrawIndexedArguments
 public enum GpuAlphaMode
 ```
 
+Whether the desktop is visible through a window where its alpha is low. Our windows are always [`GpuAlphaMode.Opaque`](/nebula/api/graphics-abstractions/#gpualphamode).
+
 | Value | Description |
 | -- | -- |
 | `Unspecified` | Indicates that the transparency behavior is not specified. |
@@ -145,6 +155,8 @@ public enum GpuAlphaMode
 ```csharp
 public struct GpuBlendComponent
 ```
+
+One half of a [`GpuBlendState`](/nebula/api/graphics-abstractions/#gpublendstate). It multiplies the new and the old value by their factors and combines them with the operation.
 
 | Member | Description |
 | -- | -- |
@@ -160,6 +172,8 @@ public struct GpuBlendComponent
 ```csharp
 public enum GpuBlendFactor
 ```
+
+What a side of the blend is multiplied by. Src is the output of the shader and Dst is what is in the texture. Src1 is a second output of the same shader, and Constant is set with [`RenderPass.SetBlendConstant`](/nebula/api/graphics-abstractions/#renderpass).
 
 | Value | Description |
 | -- | -- |
@@ -187,6 +201,8 @@ public enum GpuBlendFactor
 public enum GpuBlendOperation
 ```
 
+How both sides of a blend are put together, once they are multiplied by their factors. [`GpuBlendOperation.Min`](/nebula/api/graphics-abstractions/#gpublendoperation) and [`GpuBlendOperation.Max`](/nebula/api/graphics-abstractions/#gpublendoperation) ignore the factors.
+
 | Value | Description |
 | -- | -- |
 | `Add` |  |
@@ -200,6 +216,8 @@ public enum GpuBlendOperation
 ```csharp
 public struct GpuBlendState
 ```
+
+How the output of a shader is combined with what is already in the texture. Colors in the scene are premultiplied, so [`GpuBlendState.PremultipliedAlphaBlending`](/nebula/api/graphics-abstractions/#gpublendstate) is the one to start with.
 
 | Member | Description |
 | -- | -- |
@@ -240,6 +258,8 @@ Memory on the GPU, for anything that is not an image.
 public ref struct GpuBufferInfo
 ```
 
+What to create a [`GpuBuffer`](/nebula/api/graphics-abstractions/#gpubuffer) with. A buffer can't grow later on, so for one with an unknown size make it large and set [`GpuBufferInfo.IsSparse`](/nebula/api/graphics-abstractions/#gpubufferinfo).
+
 | Member | Description |
 | -- | -- |
 | `GpuBufferInfo()` |  |
@@ -256,6 +276,8 @@ public ref struct GpuBufferInfo
 ```csharp
 public enum GpuBufferUsage : uint
 ```
+
+What a buffer can be used for, which decides its alignment and how shaders can access it. Shaders need [`GpuBufferUsage.Storage`](/nebula/api/graphics-abstractions/#gpubufferusage) to read or write it, or [`GpuBufferUsage.Uniform`](/nebula/api/graphics-abstractions/#gpubufferusage) for a constant buffer. Every buffer can be copied, with or without the copy flags.
 
 | Value | Description |
 | -- | -- |
@@ -274,6 +296,8 @@ public enum GpuBufferUsage : uint
 public enum GpuBufferWriteType
 ```
 
+How data gets from the CPU to a buffer. [`GpuBufferWriteType.Auto`](/nebula/api/graphics-abstractions/#gpubufferwritetype) uses the ring buffer for constant buffers and anything up to 64 KB, and a staging buffer for the rest.
+
 | Value | Description |
 | -- | -- |
 | `Auto` | Let nebula determine the best way to write the buffer. |
@@ -286,6 +310,8 @@ public enum GpuBufferWriteType
 ```csharp
 public struct GpuColorTarget
 ```
+
+A texture that a pass draws colors to. It has to be created with [`GpuTextureUsage.RenderAttachment`](/nebula/api/graphics-abstractions/#gputextureusage).
 
 | Member | Description |
 | -- | -- |
@@ -302,6 +328,8 @@ public struct GpuColorTarget
 public enum GpuColorWrites : byte
 ```
 
+Which channels of a texture a pipeline changes, the others keep what is in them.
+
 | Value | Description |
 | -- | -- |
 | `None` |  |
@@ -316,6 +344,8 @@ public enum GpuColorWrites : byte
 ```csharp
 public enum GpuCompareFunction
 ```
+
+When a pixel passes the depth test, with its own depth on the left. [`GpuCompareFunction.Greater`](/nebula/api/graphics-abstractions/#gpucomparefunction) keeps what is closer to the camera in the scene, as depth is reversed there.
 
 | Value | Description |
 | -- | -- |
@@ -334,6 +364,8 @@ public enum GpuCompareFunction
 public enum GpuComparisonFunction
 ```
 
+The same as [`GpuCompareFunction`](/nebula/api/graphics-abstractions/#gpucomparefunction), but for samplers. Not used by anything yet: a [`ComparisonSamplerType`](/nebula/api/graphics/#comparisonsamplertype) always uses less.
+
 | Value | Description |
 | -- | -- |
 | `Never` |  |
@@ -351,6 +383,8 @@ public enum GpuComparisonFunction
 public ref struct GpuComputePassInfo
 ```
 
+The name of a compute pass and every resource it touches. The dependencies are what the GPU waits for before the pass starts. A buffer that shaders only reach through a handle has to be in there too, and nothing warns you if it's missing.
+
 | Member | Description |
 | -- | -- |
 | `GpuComputePassInfo()` |  |
@@ -363,11 +397,15 @@ public ref struct GpuComputePassInfo
 public abstract class GpuComputePipeline : GpuResource
 ```
 
+A compiled compute shader. Use a [`SlangComputePipeline`](/nebula/api/rendering/#slangcomputepipeline) to get one that is compiled again when its file changes.
+
 ## GpuComputePipelineInfo {#gpucomputepipelineinfo}
 
 ```csharp
 public ref struct GpuComputePipelineInfo
 ```
+
+What to create a [`GpuComputePipeline`](/nebula/api/graphics-abstractions/#gpucomputepipeline) with. The shader module isn't needed anymore once that is done.
 
 | Member | Description |
 | -- | -- |
@@ -380,6 +418,8 @@ public ref struct GpuComputePipelineInfo
 ```csharp
 public enum GpuCullMode
 ```
+
+Which side of triangles is left out. [`GpuFrontFace`](/nebula/api/graphics-abstractions/#gpufrontface) decides what the front is.
 
 | Value | Description |
 | -- | -- |
@@ -415,6 +455,8 @@ What a pass reads or writes. The engine makes sure that whatever wrote to it bef
 public struct GpuDepthTarget
 ```
 
+The texture with the depth of a pass. When it's read only, objects are still hidden behind others but don't write their own depth, and it can't be cleared.
+
 | Member | Description |
 | -- | -- |
 | `GpuDepthTarget()` |  |
@@ -437,6 +479,8 @@ public struct GpuDepthTarget
 public struct GpuExtent3D
 ```
 
+The size of a texture or of a part of it, in pixels. The last number is the depth of a 3D texture, and how many layers there are for all others.
+
 | Member | Description |
 | -- | -- |
 | `GpuExtent3D()` |  |
@@ -452,6 +496,8 @@ public struct GpuExtent3D
 public enum GpuFrontFace
 ```
 
+Which side of a triangle is the front, from the order of its corners on the screen. All meshes of the engine are counter clockwise.
+
 | Value | Description |
 | -- | -- |
 | `CCW` | Triangles with vertices in counter clockwise order are considered the front face. This is the default with right handed coordinate spaces. |
@@ -462,6 +508,8 @@ public enum GpuFrontFace
 ```csharp
 public enum GpuHeapType
 ```
+
+Which memory a buffer is in. Data for a buffer on the GPU goes through one on the CPU first, which [`IGraphicsContext.WriteBuffer`](/nebula/api/graphics-abstractions/#igraphicscontext) does for you.
 
 | Value | Description |
 | -- | -- |
@@ -474,6 +522,8 @@ public enum GpuHeapType
 public struct GpuImageCopyView
 ```
 
+Where in a texture [`IGraphicsContext.WriteTexture`](/nebula/api/graphics-abstractions/#igraphicscontext) starts to write. Z of the origin is the layer.
+
 | Member | Description |
 | -- | -- |
 | `GpuTexture Texture` |  |
@@ -485,6 +535,8 @@ public struct GpuImageCopyView
 ```csharp
 public enum GpuIndexFormat
 ```
+
+The size of each index in an index buffer. Meshes always use [`GpuIndexFormat.UInt32`](/nebula/api/graphics-abstractions/#gpuindexformat), as they share one buffer.
 
 | Value | Description |
 | -- | -- |
@@ -511,6 +563,8 @@ How long the GPU took for the passes with this label in one frame.
 public enum GpuPolygonMode
 ```
 
+Whether triangles are filled or only have their edges drawn. For a wireframe of the whole scene, set [`NebulaEngine.IsWireframe`](/nebula/api/nebula/#nebulaengine) instead.
+
 | Value | Description |
 | -- | -- |
 | `Fill` |  |
@@ -521,6 +575,8 @@ public enum GpuPolygonMode
 ```csharp
 public enum GpuPrimitiveTopology
 ```
+
+The shapes that a draw makes out of its vertices. Lines are always a pixel wide, and Metal can't draw [`GpuPrimitiveTopology.Patch`](/nebula/api/graphics-abstractions/#gpuprimitivetopology).
 
 | Value | Description |
 | -- | -- |
@@ -534,6 +590,8 @@ public enum GpuPrimitiveTopology
 ```csharp
 public ref struct GpuRenderPassInfo
 ```
+
+What a pass draws to, and every other resource it touches. The dependencies are what the GPU waits for before the pass starts. A texture that shaders only reach through a handle has to be in there too, and nothing warns you if it's missing.
 
 | Member | Description |
 | -- | -- |
@@ -549,11 +607,15 @@ public ref struct GpuRenderPassInfo
 public abstract class GpuRenderPipeline : GpuResource
 ```
 
+The shaders of a draw with all of its settings, compiled together. Use a [`SlangRenderPipeline`](/nebula/api/rendering/#slangrenderpipeline) to get one that is compiled again when its shader changes.
+
 ## GpuRenderPipelineInfo {#gpurenderpipelineinfo}
 
 ```csharp
 public ref struct GpuRenderPipelineInfo
 ```
+
+What to create a [`GpuRenderPipeline`](/nebula/api/graphics-abstractions/#gpurenderpipeline) with. The formats and the sample count have to match the pass it's used in. Leave out the fragment shader to only write depth.
 
 | Member | Description |
 | -- | -- |
@@ -590,6 +652,8 @@ Something that lives on the GPU. What backs it is up to the graphics backend, an
 public abstract class GpuSampler : GpuResource
 ```
 
+How shaders read a texture between its texels and past its edges. The engine already has one of each [`SamplerType`](/nebula/api/graphics/#samplertype), which shaders use by name, so there is rarely a reason to create another.
+
 | Member | Description |
 | -- | -- |
 | `abstract ResourceDescriptor<GpuSampler> GetDescriptorIndex()` | Gets the index shaders use to access this sampler. |
@@ -599,6 +663,8 @@ public abstract class GpuSampler : GpuResource
 ```csharp
 public enum GpuSamplerAddressMode
 ```
+
+What a sampler returns outside of the texture. Not used by anything yet: samplers are created from a [`SamplerType`](/nebula/api/graphics/#samplertype) with fixed settings.
 
 | Value | Description |
 | -- | -- |
@@ -613,6 +679,8 @@ public enum GpuSamplerAddressMode
 public enum GpuSamplerFilter
 ```
 
+How a sampler blends the texels around a position. Not used by anything yet: samplers are created from a [`SamplerType`](/nebula/api/graphics/#samplertype) with fixed settings.
+
 | Value | Description |
 | -- | -- |
 | `Point` |  |
@@ -624,6 +692,8 @@ public enum GpuSamplerFilter
 ```csharp
 public abstract class GpuShaderModule : GpuResource
 ```
+
+One entry point of a shader file, compiled for the GPU API in use. It's only needed until the pipeline is created.
 
 ## GpuTexture {#gputexture}
 
@@ -657,6 +727,8 @@ An image on the GPU.
 public enum GpuTextureDimension
 ```
 
+The shape of a texture. A cube has six layers, one for each side. Mips can't be generated for 1D and 3D textures.
+
 | Value | Description |
 | -- | -- |
 | `_1D` |  |
@@ -671,6 +743,8 @@ public enum GpuTextureDimension
 ```csharp
 public enum GpuTextureFormat
 ```
+
+How a pixel is stored. Use an sRGB format for images with colors, shaders then read linear values. Everything else, such as normals or roughness, needs one without.
 
 | Value | Description |
 | -- | -- |
@@ -689,6 +763,8 @@ public enum GpuTextureFormat
 ```csharp
 public ref struct GpuTextureInfo
 ```
+
+What to create a [`GpuTexture`](/nebula/api/graphics-abstractions/#gputexture) with. Set the clear values to what a pass will clear it to, as Direct3D is faster if it knows them from the start.
 
 | Member | Description |
 | -- | -- |
@@ -742,6 +818,8 @@ A copy of a texture on its way back from the GPU, made by [`IGraphicsContext.Rea
 public enum GpuTextureUsage : uint
 ```
 
+What a texture can be used for. [`GpuTextureUsage.TextureBinding`](/nebula/api/graphics-abstractions/#gputextureusage) is for reading it in shaders, [`GpuTextureUsage.StorageBinding`](/nebula/api/graphics-abstractions/#gputextureusage) for writing to it from them and [`GpuTextureUsage.RenderAttachment`](/nebula/api/graphics-abstractions/#gputextureusage) for drawing to it. Every texture can be copied, with or without the copy flags.
+
 | Value | Description |
 | -- | -- |
 | `None` |  |
@@ -777,6 +855,8 @@ What a pass does with a resource.
 ```csharp
 public enum GpuVertexFormat
 ```
+
+The type of a [`VertexAttribute`](/nebula/api/graphics-abstractions/#vertexattribute). Norm formats store whole numbers that the shader reads as 0 to 1, or -1 to 1 if they are signed.
 
 | Value | Description |
 | -- | -- |
@@ -828,6 +908,8 @@ public enum GpuVertexFormat
 public enum GpuVertexStepMode
 ```
 
+Whether a vertex buffer moves on with each vertex or with each instance. The engine uses the latter for the draw ids.
+
 | Value | Description |
 | -- | -- |
 | `Vertex` |  |
@@ -838,6 +920,8 @@ public enum GpuVertexStepMode
 ```csharp
 public static class GraphicsContextExtensions
 ```
+
+Creates and fills resources from typed data. These work out the sizes in bytes that [`IGraphicsContext`](/nebula/api/graphics-abstractions/#igraphicscontext) itself needs.
 
 | Member | Description |
 | -- | -- |
@@ -885,6 +969,8 @@ The GPU. Creates resources and starts passes, in the same way on all platforms.
 ```csharp
 public interface IPass
 ```
+
+What render and compute passes have in common. Both are ref structs and can't be converted to an interface, so use it as a constraint with `where T : IPass, allows ref struct`.
 
 | Member | Description |
 | -- | -- |
@@ -979,6 +1065,8 @@ It can only be converted to one, so that it never ends up in a buffer or the con
 public enum ShaderMode
 ```
 
+Where compiled shaders come from. This follows from how the game was started: development builds compile, publishing cooks and published games only read what was cooked.
+
 | Value | Description |
 | -- | -- |
 | `Compile` | They are compiled from their source files, which can change at any time. |
@@ -990,6 +1078,8 @@ public enum ShaderMode
 ```csharp
 public enum ShaderTarget
 ```
+
+Which stage of a pipeline a shader is for. This has to be the same as in its `[shader("...")]` attribute.
 
 | Value | Description |
 | -- | -- |
@@ -1017,6 +1107,8 @@ What happens to a texture at the end of a pass.
 public static class TextureFormatExtensions
 ```
 
+Sizes and properties of formats, for working out how much data a texture needs. Compressed formats don't have a size per pixel, use the methods with blocks for code that should work with any.
+
 | Member | Description |
 | -- | -- |
 | `bool IsDepthFormat(this GpuTextureFormat format)` |  |
@@ -1033,6 +1125,8 @@ public static class TextureFormatExtensions
 public struct VertexAttribute
 ```
 
+One input of a vertex shader that comes from a vertex buffer. [`VertexAttribute.SemanticName`](/nebula/api/graphics-abstractions/#vertexattribute) is the name after the colon in the shader.
+
 | Member | Description |
 | -- | -- |
 | `VertexAttribute()` |  |
@@ -1046,6 +1140,8 @@ public struct VertexAttribute
 ```csharp
 public struct VertexLayoutInfo
 ```
+
+What is in a vertex buffer. Meshes don't need one, as shaders read their vertices from a global buffer. The pipelines of the engine only use this for the draw ids.
 
 | Member | Description |
 | -- | -- |

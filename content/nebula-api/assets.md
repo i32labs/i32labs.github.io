@@ -10,6 +10,8 @@ summary = '''[`AssetEvent<TAsset>`](/nebula/api/assets/#assetevent-1), [`AssetGr
 public enum AssetEvent.AssetEventType
 ```
 
+What happened to an asset. With [`AssetEvent.AssetEventType.Reloaded`](/nebula/api/assets/#assetevent-asseteventtype-1) the handle stays the same and only the asset behind it is new.
+
 | Value | Description |
 | -- | -- |
 | `Added` | An asset has been added to the asset pool, or one that was loading is there now. |

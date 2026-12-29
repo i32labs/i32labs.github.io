@@ -10,6 +10,8 @@ summary = '''[`BodyType`](/nebula/api/physics/#bodytype), [`CollisionEnded`](/ne
 public enum BodyType
 ```
 
+Who moves a body. Only dynamic ones fall and can be pushed, the others only move when your game moves them.
+
 | Value | Description |
 | -- | -- |
 | `Static` | Doesn't move, such as the ground or a wall. It can still be put somewhere else by changing its transform. |

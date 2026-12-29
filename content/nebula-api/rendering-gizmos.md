@@ -31,6 +31,8 @@ Draws a simple shape around an entity, for debugging.
 public enum GizmoType : uint
 ```
 
+The shape of a [`GizmoComponent`](/nebula/api/rendering-gizmos/#gizmocomponent). Each value says what the numbers in its size stand for.
+
 | Value | Description |
 | -- | -- |
 | `Box` | Represents a geometric box shape. Params for Box: (x: width, y: height, z: depth). |

@@ -106,6 +106,8 @@ Shows a component in the scene explorer, where its values can also be changed.
 public interface IDebugComponent2<T>
 ```
 
+For values that need to know more than their entity to show themselves, such as the elements of a [`UniformArrayBuffer<T>`](/nebula/api/rendering-buffers/#uniformarraybuffer-1), which get their index.
+
 | Member | Description |
 | -- | -- |
 | `void RenderDebug(Entity entity, T? argument)` |  |
@@ -197,6 +199,8 @@ Used to implement .NET 11 union requirements. Use this type when pattern matchin
 public record PerspectiveProjection : IProjection
 ```
 
+Things get smaller with distance, unlike with an [`OrthographicProjection`](/nebula/api/components/#orthographicprojection). A [`Camera3D`](/nebula/api/components-camera/#camera3d) without a projection gets this one.
+
 | Member | Description |
 | -- | -- |
 | `float FieldOfView { get; set; }` | The vertical field of view (FOV) in radians. |
@@ -208,7 +212,7 @@ public record PerspectiveProjection : IProjection
 ## Projection {#projection}
 
 ```csharp
-public class Projection : IProjection, Projection.IUnionMembers
+public class Projection : IProjection
 ```
 
 Component that defines how to compute a Camera’s projection matrix.
@@ -261,21 +265,6 @@ Component that defines how to compute a Camera’s projection matrix.
 | `Task<TRet_> IfOrthographicElse<TRet_>(Func<OrthographicProjection, Task<TRet_>> OrthographicHandler, Func<Task<TRet_>> elseFunc)` | If the Projection holds a Orthographic, returns the result of invoking the `OrthographicHandler` function with the global::Nebula.Components.OrthographicProjection value, otherwise returns the result of invoking `elseFunc`. `OrthographicHandler`: Function to be invoked with the Orthographic value, if it exists. `elseFunc`: Produces the value to be returned if the Projection does not hold a Orthographic. |
 | `implicit operator Projection(PerspectiveProjection value)` | Converts a global::Nebula.Components.PerspectiveProjection to a Projection that holds a Perspective. |
 | `implicit operator Projection(OrthographicProjection value)` | Converts a global::Nebula.Components.OrthographicProjection to a Projection that holds a Orthographic. |
-
-## Projection.IUnionMembers {#projection-iunionmembers}
-
-```csharp
-public interface Projection.IUnionMembers
-```
-
-| Member | Description |
-| -- | -- |
-| `object Value { get; }` | Returns the underlying value of the union as an `Object`?. Value types will be boxed. |
-| `bool HasValue { get; }` | Always returns true. SumSharp unions are always considered non-null, even if the active case is empty. |
-| `static Projection Create(Perspective value)` | Creates a [`Projection`](/nebula/api/components/#projection) that holds a value of type [`PerspectiveProjection`](/nebula/api/components/#perspectiveprojection) by invoking the [`Projection.Perspective`](/nebula/api/components/#projection) case constructor with `value`.Value This function exists to satisfy the compiler's requirements for .NET 11 union types. |
-| `bool TryGetValue(out Perspective value)` | Attempts to get a value of type `` from the union. Returns true if the union holds a Perspective. Returns false otherwise. `value`: An out parameter that will be set to the underlying value, if present. |
-| `static Projection Create(Orthographic value)` | Creates a [`Projection`](/nebula/api/components/#projection) that holds a value of type [`OrthographicProjection`](/nebula/api/components/#orthographicprojection) by invoking the [`Projection.Orthographic`](/nebula/api/components/#projection) case constructor with `value`.Value This function exists to satisfy the compiler's requirements for .NET 11 union types. |
-| `bool TryGetValue(out Orthographic value)` | Attempts to get a value of type `` from the union. Returns true if the union holds a Orthographic. Returns false otherwise. `value`: An out parameter that will be set to the underlying value, if present. |
 
 ## RequiredComponents {#requiredcomponents}
 

@@ -25,6 +25,8 @@ The components that can be written to JSON and read again.
 public delegate void SerializableComponentRegistry.DeserializeDelegate(ref Utf8JsonReader reader, Entity entity, CommandBuffer commandBuffer);
 ```
 
+Reads one component from JSON and adds it to the entity. It uses a command buffer, so this also works while a query is running.
+
 ## VertexLayoutRegistry {#vertexlayoutregistry}
 
 ```csharp
@@ -48,9 +50,11 @@ Knows which vertices belong to each type of mesh.
 public class VertexLayoutRegistry.VertexLayoutInfo
 ```
 
+A type of mesh that was registered. [`VertexLayoutRegistry.VertexLayoutInfo.Name`](/nebula/api/registry/#vertexlayoutregistry-vertexlayoutinfo) is what `assets.json` refers to it by.
+
 | Member | Description |
 | -- | -- |
-| `VertexLayoutInfo(string name, Type vertexType, uint vertexStride, IVertexProcessor? vertexProcessor)` |  |
+| `VertexLayoutInfo(string name, Type vertexType, uint vertexStride, IVertexProcessor? vertexProcessor)` | A type of mesh that was registered. [`VertexLayoutRegistry.VertexLayoutInfo.Name`](/nebula/api/registry/#vertexlayoutregistry-vertexlayoutinfo) is what `assets.json` refers to it by. |
 | `string Name { get; }` |  |
 | `Type VertexType { get; }` |  |
 | `uint VertexStride { get; }` |  |
