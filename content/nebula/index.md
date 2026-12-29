@@ -377,7 +377,7 @@ The Custom Meshes scene of the playground has a meadow and some flags which shar
 
 ##### A Million Blades of Grass
 
-It's best to put many small things into one mesh. The meadow has patches of 2 by 2 meters with 450 blades each, so a million blades are only 2,304 instances. There are three different patches which are turned at random, so all of the vertices together take less than a megabyte.
+It's best to put many small things into one mesh. The meadow has patches of 2 by 2 meters with 450 blades each, so a million blades are only 2,304 instances. There are three different patches which are turned in four ways, so all of the vertices together take less than a megabyte.
 An instance for each blade also works, but there can only be 262,144 of them and every one has to be culled. With the same 217,000 blades a frame took 5.4 ms like this, instead of 3.8 ms with patches.
 
 Give the mesh levels of detail, as most of the blades are far away. They share the vertices and each has its own range of the indices:
@@ -398,14 +398,27 @@ With this setting only 16 are read. The edges are a bit sharper, but these are t
 
 These are the times of the scene on an RTX 3070 at 1080p, including the shadows and all effects:
 
-| Blades | Instances | Frame |
-| -- | -- | -- |
-| 1,036,800 | 2,304 | 3.2 ms |
-| 4,147,200 | 9,216 | 3.6 ms |
-| 16,588,800 | 36,864 | 4.2 ms |
-| 103,680,000 | 230,400 | 8.1 ms |
+| Distance | Blades | Instances | Frame |
+| -- | -- | -- | -- |
+| 48 m | 1,036,800 | 2,304 | 3.2 ms |
+| 96 m | 4,147,200 | 9,216 | 3.6 ms |
+| 192 m | 16,588,800 | 36,864 | 4.0 ms |
+| 480 m | 103,680,000 | 230,400 | 7.6 ms |
 
 The last one is close to the most instances there can be. More blades in each patch would go further, until the triangles are what takes the time.
+
+##### An Endless Meadow
+
+The grass covers the whole landscape, but there are only patches in a square around the camera. When the camera moves to the next patch, the row that is now too far behind it is moved to the front. We only change the `Transform3D` of these, so nothing is created or removed while walking around.
+The GPU already skips everything outside of the view, so there is no need to know where the camera is looking.
+
+There are two things that hide this from the player. How a patch is turned only depends on where it is, so the same grass is there when you come back. The shader also makes the blades lower the closer they are to the limit, as whole patches would appear at once otherwise. It uses `scene.cameraPosition`, which is the same in every pass:
+
+```slang
+let height = saturate(4.0 - 4.0 * length(position.xz - scene.cameraPosition.xz) / wind.distance);
+```
+
+The hills are a normal mesh that is made from a height map, and the same heights are used for physics with `PhysicsShape.CreateHeightField`. Each patch is tilted to lie on the ground below it. This only works because a patch is small and always within one square of the height map, a larger one would float above the ground in some places.
 
 ##### Your Own Pipelines
 
@@ -2240,6 +2253,15 @@ if (ImGui.Begin("Enemies"u8)) ImGui.Text($"Count: {_enemyCount}");
 ImGui.End();
 
 _debugUI.Render();
+```
+
+To only see how long the passes take, add them to a panel of your own [UI](#user-interface). Passes that belong together are listed below their total, such as everything that ambient occlusion needs. This is easier to read while playing than the full view:
+
+```csharp
+using (_ui.FrostPanel("Timings"u8, new() { Width = 240, Padding = 14, Gap = 4, Direction = Direction.Down }))
+{
+    _debugUI.AddPassTimeText(_ui);
+}
 ```
 
 A component that implements `IDebugComponent` decides what is shown for it. This is only meant for working on a game, use our [UI](#user-interface) for anything that players get to see.

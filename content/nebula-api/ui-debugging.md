@@ -20,4 +20,5 @@ A view for inspecting and changing a running app: its entities, assets and rende
 | `void BeginFrame()` | Starts an ImGui frame. Call this at the start of [`IApp.Render`](/nebula/api/nebula/#iapp). |
 | `void Render()` | Draws the view on top of everything else. Call this at the end of [`IApp.Render`](/nebula/api/nebula/#iapp), after something was rendered to the surface. |
 | `void AddFrameTimeText(UIContext ui)` | Adds the frame rate and frame time to the current element. |
+| `void AddPassTimeText(UIContext ui)` | Adds how long the GPU takes for each pass to the current element, below the total of what they are a part of. The first line is the whole frame, and there are none until the first frames were measured. |
 | `void AddBufferText(UIContext ui)` | Adds how much of the global buffers is used to the current element. |
