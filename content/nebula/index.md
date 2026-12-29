@@ -2255,10 +2255,10 @@ ImGui.End();
 _debugUI.Render();
 ```
 
-To only see how long the passes take, add them to a panel of your own [UI](#user-interface). Passes that belong together are listed below their total, such as everything that ambient occlusion needs. This is easier to read while playing than the full view:
+To only see how long the passes take, add them to a panel of your own [UI](#user-interface). Passes that belong together are a single line with their total, such as everything that ambient occlusion needs. Press it to see how long each of them takes. This is easier to read while playing than the full view:
 
 ```csharp
-using (_ui.FrostPanel("Timings"u8, new() { Width = 240, Padding = 14, Gap = 4, Direction = Direction.Down }))
+using (_ui.FrostPanel("Timings"u8, new() { Width = 240, Padding = 6, Direction = Direction.Down }))
 {
     _debugUI.AddPassTimeText(_ui);
 }
