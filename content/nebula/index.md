@@ -69,7 +69,7 @@ The below table describes the technical limits of Nebula, you will most likely e
 | Instances | 262,144 | All of them can be visible at once, and GPU memory is only used for those that exist. Those that share a mesh and material are drawn together |
 | Skinned Instances | 1,024 | Up to 256 bones each |
 | Materials | 65,536 | |
-| Material Shaders | 65,536 | Each one has 4 pipelines that are compiled when the game starts, so in practice the loading time is what limits this. Materials can share a shader, with up to 64 bytes of parameters each |
+| Material Shaders | 65,536 | Each one has 4 pipelines that are compiled when the game starts, and 2 more for each custom mesh type it is used with, so in practice the loading time is what limits this. Materials can share a shader, with up to 64 bytes of parameters each |
 | Mesh Types | 32 | Each mesh type has 4 pipelines per pass (128 in total), one for each combination of cutout and double sided materials |
 | Lights | 1,024 | One is reserved for the sun. Pixels only check the lights that reach their part of the view, so many small lights are a lot cheaper than large ones |
 | Sun Shadow Cascades | 4 | 2048 x 2048 each, or 1024 x 1024 with a lower [graphics quality](#graphics-quality) |
@@ -363,13 +363,42 @@ that doesn't move. With a single function they can't be different, and your game
 
 - Always return the same position within a frame. Use `scene.time` for anything that moves, it doesn't change between passes.
 - Set `MaxMovement` when the shader moves vertices. Culling happens before your shader runs, so without this a mesh will disappear while a part of it is still on the screen.
-- `input.getParameters<T>()` returns what was passed to `SetParameters` on the material, such as how strong the wind is. This works with any material, but the fields [aren't checked](#checking-parameters).
+- `input.getParameters<T>()` returns what was passed to `SetMeshParameters` on the material, such as how strong the wind is. This works with any material, but the fields [aren't checked](#checking-parameters). It's separate from `SetParameters`, which is for the [shader of the material](#custom-material-shaders), so that a glass flag can have both.
 - The size of a vertex has to be a multiple of 4 bytes, as this is what shaders can read.
-- To load your type from model files, implement `PackVertices` as well and set the `type` in your [asset options](#asset-options) to the name in the enum. These also get [levels of detail](#levels-of-detail), while a mesh from `MeshData.Create` only has the triangles you give it.
-- Materials with a [custom shader](#custom-material-shaders) are drawn without it, as these are only compiled for the built-in types.
+- To load your type from model files, implement `PackVertices` as well and set the `type` in your [asset options](#asset-options) to the name in the enum. These also get [levels of detail](#levels-of-detail), while a mesh from `MeshData.Create` only has the [ones you give it](#a-million-blades-of-grass).
+- Materials with a [custom shader](#custom-material-shaders) work as well. The vertices come from the shader of your type and the pixels from the one of the material, so neither has to know about the other. These pipelines are created when something is first drawn with that combination.
 - There can be up to 32 mesh types, including the built-in ones. Each one adds 18 pipelines, but only the ones that are used will be created.
 
 The Custom Meshes scene of the playground has a meadow and some flags which share a type with 16 bytes for each vertex.
+
+##### A Million Blades of Grass
+
+It's best to put many small things into one mesh. The meadow has patches of 2 by 2 meters with 450 blades each, so a million blades are only 2,304 instances. There are three different patches which are turned at random, so all of the vertices together take less than a megabyte.
+An instance for each blade also works, but there can only be 262,144 of them and every one has to be culled. With the same 217,000 blades a frame took 5.4 ms like this, instead of 3.8 ms with patches.
+
+Give the mesh levels of detail, as most of the blades are far away. They share the vertices and each has its own range of the indices:
+
+```csharp
+// The first 9,000 indices are all of the blades, the others have fewer that are wider
+MeshLodData[] lods = [new(0, 9000, 1f), new(9000, 1500, 0.22f), new(10500, 750, 0.09f)];
+
+var grass = engine.Assets.Add(MeshData.Create("grass", MyMeshType.Grass, vertices, indices, lods));
+```
+
+The last value is how large the mesh has to be on the screen, where a bounding sphere with a radius of 1 is half of the height. Below that the next level is used. The engine can't do this part for you, as simplifying a blade of grass only makes it disappear.
+
+Blades are visible from both sides, so set `IsDoubleSided` on the material. The normal of the back is usually turned around, which makes half of the blades dark when all normals point up. `KeepsNormals` turns that off, and is a lot cheaper than having each triangle twice.
+
+These are the times of the scene on an RTX 3070 at 1080p, including the shadows and all effects:
+
+| Blades | Instances | Frame |
+| -- | -- | -- |
+| 1,036,800 | 2,304 | 4.5 ms |
+| 4,147,200 | 9,216 | 4.9 ms |
+| 16,588,800 | 36,864 | 5.7 ms |
+| 103,680,000 | 230,400 | 9.4 ms |
+
+The last one is close to the most instances there can be. More blades in each patch would go further, until the triangles are what takes the time.
 
 ##### Your Own Pipelines
 
@@ -1047,7 +1076,7 @@ PBR based material properties. Textures and samplers are referenced by their des
 
 ### Material Parameters
 
-What was passed to `SetParameters`, at the same index as the material. Only a [custom shader](#custom-material-shaders) or a [custom mesh type](#custom-mesh-types) reads these. We first had these 64 bytes as part of the material, but every pixel reads its material and the larger struct made the color pass up to 28% slower,
+What was passed to `SetParameters` and `SetMeshParameters`, 64 bytes for each, at the same index as the material. Only a [custom shader](#custom-material-shaders) or a [custom mesh type](#custom-mesh-types) reads these. We first had the ones for shaders as part of the material, but every pixel reads its material and the larger struct made the color pass up to 28% slower,
 even in scenes that didn't use any custom shaders.
 
 ### Lights

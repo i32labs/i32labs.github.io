@@ -50,7 +50,7 @@ Everything a [`Mesh`](/nebula/api/meshing/#mesh) is created from, before any of 
 | `required MeshLodData[] Lods { get; init; }` | Gets the levels of detail, ordered from highest to lowest. |
 | `ValueTuple<Vector3, float>? Bounds { get; init; }` | Gets a sphere with all vertices inside of it, null to find it once the mesh is created. |
 | `PhysicsShape? PhysicsShape { get; }` | Gets the shape for physics. The mesh takes it from here. |
-| `static MeshData Create<TVertex, TMeshType>(string name, TMeshType meshType, ReadOnlySpan<TVertex> vertices, ReadOnlySpan<uint> indices)` | Creates a mesh from vertices of any type, see [`SceneRenderer.RegisterMeshType`](/nebula/api/rendering/#scenerenderer) for your own. `indices`: Three for each triangle, counterclockwise when seen from the front. |
+| `static MeshData Create<TVertex, TMeshType>(string name, TMeshType meshType, ReadOnlySpan<TVertex> vertices, ReadOnlySpan<uint> indices, ReadOnlySpan<MeshLodData> lods = default)` | Creates a mesh from vertices of any type, see [`SceneRenderer.RegisterMeshType`](/nebula/api/rendering/#scenerenderer) for your own. `indices`: Three for each triangle, counterclockwise when seen from the front. `lods`: Which of the indices each level of detail uses, starting with the most detailed one. All of them are for the mesh itself by default. |
 | `void Dispose()` |  |
 | `static MeshData Quad(Vector2 size, string name = "quad")` | Creates a flat rectangle that faces the camera, for use with [`MeshType.Billboard`](/nebula/api/rendering/#meshtype). |
 | `static MeshData Plane(Vector2 size, int uvRepeat = 1, bool generatePhysicsMesh = false, string name = "plane")` | Creates a horizontal plane that faces up. `size`: The size along X and Z. `uvRepeat`: How many times the texture repeats along each side. `generatePhysicsMesh`: Whether to create [`MeshData.PhysicsShape`](/nebula/api/meshing/#meshdata). |
@@ -94,10 +94,10 @@ public readonly record struct MeshLodData
 
 | Member | Description |
 | -- | -- |
-| `MeshLodData(int FirstIndex, int IndexCount, float ScreenSizeThreshold)` | `FirstIndex`: Where its indices start in [`MeshData.Indices`](/nebula/api/meshing/#meshdata). `ScreenSizeThreshold`: See [`MeshLod.ScreenSizeThreshold`](/nebula/api/meshing/#meshlod). |
+| `MeshLodData(int FirstIndex, int IndexCount, float ScreenSizeThreshold)` | `FirstIndex`: Where its indices start in [`MeshData.Indices`](/nebula/api/meshing/#meshdata). `ScreenSizeThreshold`: It's used when the bounding sphere is smaller than this on the screen, where a radius of 1 is half of the height. Ignored for the first one, and [`MeshLod.GetThreshold`](/nebula/api/meshing/#meshlod) finds one for how far off it is. |
 | `int FirstIndex { get; init; }` | Where its indices start in [`MeshData.Indices`](/nebula/api/meshing/#meshdata). |
 | `int IndexCount { get; init; }` |  |
-| `float ScreenSizeThreshold { get; init; }` | See [`MeshLod.ScreenSizeThreshold`](/nebula/api/meshing/#meshlod). |
+| `float ScreenSizeThreshold { get; init; }` | It's used when the bounding sphere is smaller than this on the screen, where a radius of 1 is half of the height. Ignored for the first one, and [`MeshLod.GetThreshold`](/nebula/api/meshing/#meshlod) finds one for how far off it is. |
 
 ## MeshOptions {#meshoptions}
 

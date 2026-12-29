@@ -68,9 +68,11 @@ What the surface of an object looks like.
 | `float AlphaCutoff { get; set; }` | Everything with a lower alpha is left out with [`MaterialAlphaMode.Cutout`](/nebula/api/rendering-materials/#materialalphamode). |
 | `bool IsDoubleSided { get; set; }` | Whether the back of surfaces is visible as well. For leaves, cloth and anything else without an inside. |
 | `Handle<MaterialShader> Shader { get; set; }` | Draws it with another shader, which gets everything that is set here and [`PbrMaterial.SetParameters`](/nebula/api/rendering-materials/#pbrmaterial). It's never solid then, no matter what [`PbrMaterial.AlphaMode`](/nebula/api/rendering-materials/#pbrmaterial) is. The material holds a reference to it for as long as it's assigned. Only for static and skinned meshes, others are drawn without it. |
+| `bool KeepsNormals { get; set; }` | Whether the back of double-sided surfaces has the same light as the front. For grass and leaves with normals that point up, which would be dark from one side otherwise. |
 | `bool IsUnlit { get; set; }` | Whether it's shown in exactly its own color, no matter how much light there is. |
 | `SamplerType Sampler { get; set; }` | How all of its textures are sampled. Each can also have its own, this gets the one of the diffuse texture. |
-| `void SetParameters<T>(in T parameters)` | Sets what `getParameters` returns in its [`PbrMaterial.Shader`](/nebula/api/rendering-materials/#pbrmaterial), for up to 64 bytes. The struct there needs the same fields in the same order, which is checked during development. Types of meshes that a game has added can read them as well, see [`SceneRenderer.RegisterMeshType`](/nebula/api/rendering/#scenerenderer), but that isn't checked. |
+| `void SetParameters<T>(in T parameters)` | Sets what `getParameters` returns in its [`PbrMaterial.Shader`](/nebula/api/rendering-materials/#pbrmaterial), for up to 64 bytes. The struct there needs the same fields in the same order, which is checked during development. |
+| `void SetMeshParameters<T>(in T parameters)` | Sets what `getParameters` returns for the vertices of a type of mesh that the game has added, see [`SceneRenderer.RegisterMeshType`](/nebula/api/rendering/#scenerenderer). Also up to 64 bytes, and separate from [`PbrMaterial.SetParameters`](/nebula/api/rendering-materials/#pbrmaterial) for any shader to work with any type of mesh. The fields aren't checked. |
 | `void Destroy()` | Releases the material's references to its textures and shader. |
 
 ## WaterParams {#waterparams}
