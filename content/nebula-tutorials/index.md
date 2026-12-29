@@ -110,11 +110,21 @@ public sealed class Game : IApp
 
         _cube = engine.Assets.Add(MeshData.Cuboid(Vector3.One));
 
-        _grass = AddMaterial(engine, "grass", new Vector3(0.05f, 0.14f, 0.03f));
+        _grass = engine.Assets.Add(new PbrMaterial(engine, "grass")
+        {
+            DiffuseColor = new Vector4(0.05f, 0.14f, 0.03f, 1f),
+            Roughness = 0.9f,
+        });
 
         var world = engine.World;
 
-        AddBox(world, "ground", _grass, new Vector3(0f, -0.5f, 0f), new Vector3(60f, 1f, 60f), BodyType.Static);
+        var groundSize = new Vector3(60f, 1f, 60f);
+        world.CreateBody(
+            "ground",
+            _cube,
+            _grass,
+            Transform3D.Identity.WithTranslation(new Vector3(0f, -0.5f, 0f)).WithScale(groundSize),
+            new PhysicsBody(PhysicsShape.CreateBox(groundSize), BodyType.Static) { Friction = 0.7f });
 
         _sun = world.CreateLight("sun", LightComponent.Directional(new Vector3(1f, 0.95f, 0.85f), intensity: 2.5f), new Vector3(-0.5f, -1f, -0.3f));
 
@@ -124,17 +134,6 @@ public sealed class Game : IApp
             new Camera3D(yaw: -MathF.PI / 2f, pitch: 0f),
             new CameraController(Vector3.Zero, initialDistance: 8f));
     }
-
-    private static Handle<PbrMaterial> AddMaterial(NebulaEngine engine, string name, Vector3 color) =>
-        engine.Assets.Add(new PbrMaterial(engine, name) { DiffuseColor = new Vector4(color, 1f), Roughness = 0.9f });
-
-    private Entity AddBox(World world, string name, Handle<PbrMaterial> material, Vector3 center, Vector3 size, BodyType type, float? mass = null) =>
-        world.CreateBody(
-            name,
-            _cube,
-            material,
-            Transform3D.Identity.WithTranslation(center).WithScale(size),
-            new PhysicsBody(PhysicsShape.CreateBox(size), type) { Mass = mass, Friction = 0.7f });
 
     public void OnWindowResize(NebulaEngine engine, int width, int height) => _renderer.Resize(width, height);
 
@@ -402,11 +401,20 @@ private Handle<PbrMaterial> _wood;
 ```csharp
 // In Initialize
 _sphere = engine.Assets.Add(MeshData.Sphere(Vector3.One));
-_wood = AddMaterial(engine, "wood", new Vector3(0.2f, 0.1f, 0.05f));
+_wood = engine.Assets.Add(new PbrMaterial(engine, "wood")
+{
+    DiffuseColor = new Vector4(0.2f, 0.1f, 0.05f, 1f),
+    Roughness = 0.9f,
+});
 
 for (var i = 0; i < 6; i++)
 {
-    AddBox(world, "crate", _wood, new Vector3(-10f, 0.5f + i / 2, i % 2 * 1.1f), Vector3.One, BodyType.Dynamic, mass: 20f);
+    world.CreateBody(
+        "crate",
+        _cube,
+        _wood,
+        Transform3D.Identity.WithTranslation(new Vector3(-10f, 0.5f + i / 2, i % 2 * 1.1f)),
+        new PhysicsBody(PhysicsShape.CreateBox(Vector3.One), BodyType.Dynamic) { Mass = 20f, Friction = 0.7f });
 }
 ```
 
