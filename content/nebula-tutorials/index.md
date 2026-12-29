@@ -108,8 +108,7 @@ public sealed class Game : IApp
         effects.Add(new BloomEffect(engine));
         effects.Add(new HDREffect(engine));
 
-        var primitives = new PrimitiveMeshes(engine.World.UniformProvider);
-        _cube = primitives.AddCuboid("cube", Vector3.One);
+        _cube = engine.Assets.Add(MeshData.Cuboid(Vector3.One));
 
         _grass = AddMaterial(engine, "grass", new Vector3(0.05f, 0.14f, 0.03f));
 
@@ -157,7 +156,7 @@ dotnet run
 You should see a green field below a blue sky. Hold the right mouse button to look around, and use the mouse wheel to zoom.
 
 - The scene is made of **entities**, and what an entity is depends on its **components**. The camera has a `Camera3D`, and moves because of the `CameraController`. The camera also needs a `Projection`, but as `Camera3D` [requires](/nebula/#required-components) one, a default one is added
-- Meshes and materials are **assets**. We only keep a `Handle` to them, so any number of entities can share the same cube
+- Meshes and materials are **assets**. We only keep a `Handle` to them, so any number of entities can share the same cube. `MeshData` has a method for each simple shape, and adding one to the assets turns it into a mesh
 - The cube has a size of one, so the scale of the transform is its real size. The physics doesn't know about the scale, which is why the shape has a size of its own
 - The sun shines along its position instead of being there. Only the direction matters, how far away it is makes no difference
 - The scene is rendered in HDR and never shown directly, so there has to be at least one effect. The `HDREffect` turns it into what a display can show, and belongs at the end
@@ -263,7 +262,7 @@ private int _coins;
 
 ```csharp
 // In Initialize
-_cylinder = primitives.AddCylinder("cylinder", radius: 0.5f, height: 1f);
+_cylinder = engine.Assets.Add(MeshData.Cylinder(radius: 0.5f, height: 1f));
 
 _gold = engine.Assets.Add(new PbrMaterial(engine, "gold")
 {
@@ -401,7 +400,7 @@ private Handle<PbrMaterial> _wood;
 
 ```csharp
 // In Initialize
-_sphere = primitives.AddSphere("sphere", Vector3.One);
+_sphere = engine.Assets.Add(MeshData.Sphere(Vector3.One));
 _wood = AddMaterial(engine, "wood", new Vector3(0.2f, 0.1f, 0.05f));
 
 for (var i = 0; i < 6; i++)

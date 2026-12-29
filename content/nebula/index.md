@@ -1688,7 +1688,7 @@ loaded the asset (see [Releasing Assets](#releasing-assets)).
 The AssetManager is the single place to work with assets of any type, and is available as `engine.Assets`:
 
 - **Load / LoadAndWait**: Loads an asset from disk
-- **Add**: Adds an asset that you created in code, such as a material
+- **Add**: Adds an asset that you created in code, such as a material or a [shape](#simple-shapes)
 - **TryGet**: Gets the asset behind a handle
 - **GetState**: Tells you if an asset is still loading, or if it failed
 - **Release**: Releases an asset once you no longer need it
@@ -1726,6 +1726,22 @@ The asset provider is registered for each supported asset type. It is responsibl
 It can also "cook" assets into files which published games can load without any processing (see [Published Games](#published-games)).
 
 When providing a custom asset you will need to implement an asset provider for your type (see [Custom Assets](#custom-assets)).
+
+### Simple Shapes
+
+Not every mesh has to come from a file. `MeshData` has methods for simple shapes, which are added the same way as any other asset:
+
+```csharp
+var cube = engine.Assets.Add(MeshData.Cuboid(Vector3.One));
+var ball = engine.Assets.Add(MeshData.Sphere(Vector3.One, segments: 32));
+```
+
+There is also a `Plane`, `Capsule`, `Cylinder` and `Quad`, the last one is for [billboards](#mesh-types--pipelines). The size is always the full size and not half of it, so a sphere of `Vector3.One` has a radius of 0.5.
+
+A `MeshData` is only the vertices and indices, before any of it is on the GPU. This is also what is read from a model file, so from here on both take the same path and a shape doesn't need to know anything about the engine. Its memory is used again for the next one once it has been added,
+which means that each `MeshData` can only be added once. To show the same shape multiple times share the handle instead, this also lets them be drawn [together](#automatic-instancing).
+
+Round shapes have simpler versions of themselves for when they are small on the screen, see [Levels of Detail](#levels-of-detail).
 
 ### Background Loading
 
