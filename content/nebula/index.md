@@ -10,7 +10,22 @@ draft = false
 
 Nebula is a game engine for .NET, built around a GPU driven renderer using modern bindless techniques. It uses D3D12 on Windows and Metal on macOS.
 
-If you are new here, start with the [tutorials](/nebula/tutorials/). They build a small game step by step, and show how to use the most common components. This page describes how everything behaves, and why we made it that way.
+If you are new here, start with the [tutorials](/nebula/tutorials/). They build a small game step by step, and show how to use the most common components. This page describes how everything behaves, and why we made it that way. To look up what a type can do, there is the [API reference](/nebula/api/).
+
+### Overview
+
+These are the parts that you will use the most. Everything else on this page belongs to one of them:
+
+| | Description |
+| -- | -- |
+| `NebulaEngine` | Opens the window and runs the game. Has all of the other parts, such as `Assets`, `Physics`, `Audio` and `Network` |
+| `IApp` | Your game. The engine calls its methods in a [fixed order](#order-of-a-frame) |
+| `World` | All [entities](#entities) and their components. This is where most of a game happens |
+| `Scene` | Entities and assets that belong together, such as a level, so that they can be [removed together](#scenes) |
+| `AssetManager` | Loads [assets](#assets) and hands out a `Handle` for each |
+| `SceneRenderer` | Draws the world, along with its lights, sky and [effects](#post-processing) |
+
+Create materials with your own shaders, effects and pipelines within `IApp.Initialize`. Everything works the same without this while you develop, but [published games](#published-games) only contain the shaders of what exists by then.
 
 ## Minimum Requirements
 
@@ -471,7 +486,7 @@ These are available in your shader:
 | Name | Description |
 |---|---|
 | `resources.materials[input.materialIndex]` | Everything that is set on the `PbrMaterial`, such as its color and textures |
-| `resources.getParameters<T>(input.materialIndex)` | The struct from `SetParameters`, which can be up to 64 bytes. The fields have to be the same and in the same order |
+| `resources.getParameters<T>(input.materialIndex)` | The struct from `SetParameters`, which can be up to 64 bytes. The fields need the [same names and types](#checking-parameters), in the same order |
 | `createSurface` & `getLighting` | The same lighting as any other material, with shadows and all of the lights that reach it |
 | `getRayBehind(input)` | The way from the surface to what is solid behind it. This is what makes foam, soft edges and deeper water possible |
 | `getBentPixel(input, offset)` | For surfaces that bend light, the pixel to use for what is behind them. The offset is how far to the side it looks, in world units. Anything in front of the surface is never used |
@@ -485,7 +500,24 @@ There are three settings, all of them are off by default:
 - `ReadsColor` is needed for `getColorBehind`, and includes `ReadsDepth`. It makes a copy of the screen while one of these is visible, which takes around 0.04 ms at 1080p on our test machine.
 - `WritesDepth` is for surfaces that hide most of what is behind them, such as water. Effects such as fog and SSAO will then use the surface instead of what is behind it. Nothing else transparent is visible through it, so these are drawn before the other transparent objects.
 
-There are a few more things to keep in mind:
+##### Checking Parameters
+
+The struct in C# and the one in the shader only share their bytes, so with a different order the shader would read the wrong values without any error. That's why we compare the two during development, as soon as both are known. It's an error if they are different, and says which field is wrong:
+
+```
+The parameters of a material are different from the ones in its shader 'Star': StarParams has 'float CellCount' where Star in the shader has 'float speed'.
+```
+
+- Names have to be the same as well, except for upper and lower case. Two numbers that were swapped would look right otherwise.
+- When you change the struct in a shader while the game is running, the previous version stays in use until both are the same again.
+- `float`, `int`, `uint`, `Vector2` to `Vector4`, `Quaternion`, `Matrix4x4` and enums can be compared. For anything else only the name is. Use a `uint` for a `bool`, as they don't have the same size.
+- A single number or vector works without a struct, and only its type is compared.
+- `getParameters` has to be in the file of the shader itself and not in one that it includes. The struct can be anywhere.
+- Published games don't check any of this, as their shaders were already compiled.
+
+This is only for materials. The parameters of [effects](#custom-effects) aren't compared yet.
+
+##### Good To Know
 
 - The color has to be multiplied by the alpha already (premultiplied). An alpha of 0 with a color adds light, which works well for glowing things.
 - Create your shaders within `IApp.Initialize`, as [published games](#published-games) only include those that exist by then. Changes are picked up while the game is running in development builds.
@@ -627,15 +659,7 @@ To write your own effect, inherit from `PostProcessEffect<TInputs, TParam>`. `TI
 ```csharp
 public sealed class VignetteEffect : PostProcessEffect<VignetteEffect.Inputs, VignetteEffect.VignetteParams>
 {
-    public float Strength
-    {
-        get;
-        set
-        {
-            field = value;
-            AreParamsDirty = true;
-        }
-    } = 0.8f;
+    public float Strength { get; set; } = 0.8f;
 
     public VignetteEffect(NebulaEngine engine) : base(engine, "Vignette") => Pipeline = CreatePipeline("Assets/Shaders/vignette.slang");
 
@@ -689,7 +713,7 @@ float4 fragmentMain(VertexQuadOutput input) : SV_Target
 It can then be added to the chain like any other effect. There are a few things to keep in mind:
 
 - An effect draws to the same format as the scene by default. If it can be the last one, such as an alternative to `HDREffect`, pass `engine.SurfaceFormat` to the base constructor.
-- `RebuildParams` is only called when `AreParamsDirty` is set, so set it whenever a setting changes. The chain does this for you if the textures are different, such as after resizing the window.
+- `RebuildParams` is called every frame, right before the effect is drawn, so it must not allocate. Setting `Dependencies` copies them into the same array each time, so the `[...]` above is fine. We used to have a flag for when a setting has changed, but it was easy to forget and saved close to nothing.
 - If your effect uses depth or normals, return `true` for `IsForSurfaces` so particles are drawn after it.
 - To turn depth into a distance, override `SetProjection` and pass `M33` and `M43` of the projection to the shader, along with whether `M44` is 0 (which means that it has perspective). `getViewDistance` in `core.slang` does the rest, for both kinds of cameras.
 - If your effect depends on the sun, override `SetSun`. It's called every frame with the direction of the sun relative to the camera, its light, and how large it is. `TryGetScreenPosition` turns this into a position on the screen.
@@ -720,7 +744,7 @@ Resources are accessed within GPU shaders via descriptor handles. Nebula provide
 
 #### `DescriptorHandle<T>`
 
-DescriptorHandle's are a one-to-one match with slangs DescriptorHandle. They provide type safety both in c# and slang itself, with the expense of double memory usage (2 uints vs 1 uint). In most cases you should be fine to use this, and the extra type safety is a massive benefit.
+`DescriptorHandle`s are a one-to-one match with the `DescriptorHandle` of Slang. They provide type safety both in C# and Slang itself, at the expense of double memory usage (2 uints vs 1 uint). In most cases you should be fine to use this, and the extra type safety is a massive benefit.
 
 If you are short for space (e.g. a push/root constant), then Nebula provides `LiteDescriptorHandle<T>`.
 
@@ -885,7 +909,7 @@ we instead work out how the depth changes along the surface, and compare each te
 
 - Opaque and cutout objects cast shadows, using the texture of the material for the latter
 - Transparent objects (which includes everything with a [custom shader](#custom-material-shaders)), billboards and particles do not
-- Every instance has a `CastsShadows` flag (see `GpuInstanceFlags`), which is on by default. Pass `castsShadows: false` to `CreateRenderable` to turn it off
+- Every instance has a `CastsShadows` flag, which is on by default. Pass `castsShadows: false` to `CreateRenderable` to turn it off
 - Shadows are drawn with the same level of detail that the camera uses, otherwise objects would cast shadows on themselves
 
 ## Global Buffers
@@ -1232,7 +1256,23 @@ The type decides who moves the entity:
 
 ### Shapes
 
-A `PhysicsShape` can be a box, sphere, cylinder, capsule, mesh or height field. Sizes are always the full size and not half of it, except for a radius. The scale of the transform is not applied to shapes, so create them in the size that you need. Many bodies can use the same shape, which is worth doing as it saves both memory and the time to create them.
+A `PhysicsShape` can be a box, sphere, cylinder, capsule, mesh or height field. Sizes are always the full size and not half of it, except for a radius. Many bodies can use the same shape, which is worth doing as it saves both memory and the time to create them.
+
+The scale of the transform is not applied to shapes, so create them in the size that you need. A mesh with a size of 1 has to be given its size twice:
+
+```csharp
+var size = new Vector3(1f, 2f, 1f);
+
+world.CreateBody("crate", cube, wood, Transform3D.Identity.WithScale(size), new PhysicsBody(PhysicsShape.CreateBox(size), BodyType.Dynamic));
+```
+
+There are a few reasons why we don't apply it for you:
+
+- Not every shape can be scaled. A sphere or a capsule that is stretched in one direction is neither of them anymore, and physics can't simulate it
+- The scale often has nothing to do with the real size. A model that was made in centimeters may need a scale of 0.005, and its shape would have to be made in the units of that model
+- Changing the scale of an entity would have to create a new shape each time, which is far too slow for something that grows or shrinks smoothly
+
+This is also the case for the shape that is generated from a mesh (the `physics` [option](#asset-options)). It has the size of the mesh, so it only matches what you see if the entity has a scale of 1.
 
 `Combine` creates one shape out of several, with `WithOffset` to put each of them where it belongs. Meshes and height fields only work for static bodies. A mesh needs at least one triangle with an area, creating the shape throws an exception otherwise.
 
@@ -1360,7 +1400,7 @@ A few things to look out for:
 
 ## Animation
 
-A `SkinnedModel` is a mesh with a skeleton, and an `AnimationClip` moves the bones of one. They can come from different files, as a clip finds its bones by name. `SkinnedModels.Create` creates an entity from both, which has an `AnimationPlayer`:
+A `SkinnedModel` is a mesh with a skeleton, and an `AnimationClip` moves the bones of one. They can come from different files, as a clip finds its bones by name. `World.CreateSkinnedModel` creates an entity from both, which has an `AnimationPlayer`:
 
 ```csharp
 var player = new AnimationPlayer(idle) { IsPlaying = true };
@@ -1835,7 +1875,7 @@ This is different when publishing, as a damaged file will stop the build. It's b
 
 ### Asset Options
 
-How a file should be loaded is set in `Assets/assets.json`. This is the only place to set these options, they can not be passed in code. Published games contain assets which have already been processed with these options,
+How a file should be loaded is set in `Assets/assets.json`. This is the only place to set these options, they cannot be passed in code. Published games contain assets which have already been processed with these options,
 so keeping them in one file ensures that development builds and published games always load an asset in the same way. The file contains a list of rules for each
 type of asset. Every rule that matches a file is applied in order, so later rules replace the options of earlier ones:
 
@@ -1914,7 +1954,7 @@ There are a few things to keep in mind:
 - All textures, models and fonts within `Assets` are cooked, even if nothing is using them. It's worth removing any you don't need.
 - Setting `"cook": false` for a file in `assets.json` publishes the original, which is then loaded the same way as in a development build. Doing this for a model will also publish Assimp.
 - Set `CookAssets` to `false` within your project file to turn this off entirely. The source files and the shader compiler are published instead.
-- The code which cooks assets and compiles shaders is left out of published games, as nothing would use it. This makes them about 1 MB smaller, but it also means that a published game can not compile a shader itself.
+- The code which cooks assets and compiles shaders is left out of published games, as nothing would use it. This makes them about 1 MB smaller, but it also means that a published game cannot compile a shader itself.
 
 ### Custom Assets
 
@@ -2089,6 +2129,16 @@ A `GizmoComponent` shows a box or a cone on top of the scene, for things that yo
 trigger.Add(new GizmoComponent(GizmoType.Box, size, color));
 ```
 
+### API Reference
+
+The [API reference](/nebula/api/) is generated from the comments in the code. Create it again after changing anything that games can use:
+
+```bash
+dotnet run tools/api-docs.cs -- ../i32labs.github.io
+```
+
+Only what games need is public, everything else in the engine is internal. This keeps the reference short, and lets us change how something works without breaking any games. If something that you need is missing, make it public along with a comment.
+
 ## Scene Format & Prefabs
 
 This section describes the in development scene format (and prefab format). These are files, and not yet connected to the [`Scene`](#scenes) used in code.
@@ -2111,7 +2161,7 @@ This section describes the in development scene format (and prefab format). Thes
         },
         // ViewVisibility and InheritedVisibility are added via "required components"
         "Visibility": "Inherited",
-        // GpuInstanceData, GpuInstanceDirty, GpuInstanceId are added via "required components"
+        // What the renderer needs is added via "required components"
         "Renderable": {  
             // Link up assets / resources
             "Mesh": "$meshes.capsule",
@@ -2185,7 +2235,7 @@ This section describes the in development scene format (and prefab format). Thes
         },
         // ViewVisibility and InheritedVisibility are added via "required components"
         "Visibility": "Inherited",
-        // GpuInstanceData, GpuInstanceDirty, GpuInstanceId are added via "required components"
+        // What the renderer needs is added via "required components"
         "Renderable": {  
             "Mesh": "$meshes.capsule",
             "Material": "$materials.player"

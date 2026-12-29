@@ -1,0 +1,1055 @@
++++
+title = 'Nebula.Graphics.Abstractions'
+url = '/nebula/api/graphics-abstractions/'
+summary = '''[`ColorInfo`](/nebula/api/graphics-abstractions/#colorinfo), [`ComputePass`](/nebula/api/graphics-abstractions/#computepass), [`DepthInfo`](/nebula/api/graphics-abstractions/#depthinfo), [`DepthResolveMode`](/nebula/api/graphics-abstractions/#depthresolvemode), [`DescriptorHandle<T>`](/nebula/api/graphics-abstractions/#descriptorhandle-1), [`DescriptorType`](/nebula/api/graphics-abstractions/#descriptortype), [`DispatchArguments`](/nebula/api/graphics-abstractions/#dispatcharguments), [`DrawIndexedArguments`](/nebula/api/graphics-abstractions/#drawindexedarguments), [`GpuAlphaMode`](/nebula/api/graphics-abstractions/#gpualphamode), [`GpuBlendComponent`](/nebula/api/graphics-abstractions/#gpublendcomponent), [`GpuBlendFactor`](/nebula/api/graphics-abstractions/#gpublendfactor), [`GpuBlendOperation`](/nebula/api/graphics-abstractions/#gpublendoperation), [`GpuBlendState`](/nebula/api/graphics-abstractions/#gpublendstate), [`GpuBuffer`](/nebula/api/graphics-abstractions/#gpubuffer), [`GpuBufferInfo`](/nebula/api/graphics-abstractions/#gpubufferinfo), [`GpuBufferUsage`](/nebula/api/graphics-abstractions/#gpubufferusage), [`GpuBufferWriteType`](/nebula/api/graphics-abstractions/#gpubufferwritetype), [`GpuColorTarget`](/nebula/api/graphics-abstractions/#gpucolortarget), [`GpuColorWrites`](/nebula/api/graphics-abstractions/#gpucolorwrites), [`GpuCompareFunction`](/nebula/api/graphics-abstractions/#gpucomparefunction), [`GpuComparisonFunction`](/nebula/api/graphics-abstractions/#gpucomparisonfunction), [`GpuComputePassInfo`](/nebula/api/graphics-abstractions/#gpucomputepassinfo), [`GpuComputePipeline`](/nebula/api/graphics-abstractions/#gpucomputepipeline), [`GpuComputePipelineInfo`](/nebula/api/graphics-abstractions/#gpucomputepipelineinfo), [`GpuCullMode`](/nebula/api/graphics-abstractions/#gpucullmode), [`GpuDependency`](/nebula/api/graphics-abstractions/#gpudependency), [`GpuDepthTarget`](/nebula/api/graphics-abstractions/#gpudepthtarget), [`GpuExtent3D`](/nebula/api/graphics-abstractions/#gpuextent3d), [`GpuFrontFace`](/nebula/api/graphics-abstractions/#gpufrontface), [`GpuHeapType`](/nebula/api/graphics-abstractions/#gpuheaptype), [`GpuImageCopyView`](/nebula/api/graphics-abstractions/#gpuimagecopyview), [`GpuIndexFormat`](/nebula/api/graphics-abstractions/#gpuindexformat), [`GpuPassTime`](/nebula/api/graphics-abstractions/#gpupasstime), [`GpuPolygonMode`](/nebula/api/graphics-abstractions/#gpupolygonmode), [`GpuPrimitiveTopology`](/nebula/api/graphics-abstractions/#gpuprimitivetopology), [`GpuRenderPassInfo`](/nebula/api/graphics-abstractions/#gpurenderpassinfo), [`GpuRenderPipeline`](/nebula/api/graphics-abstractions/#gpurenderpipeline), [`GpuRenderPipelineInfo`](/nebula/api/graphics-abstractions/#gpurenderpipelineinfo), [`GpuResource`](/nebula/api/graphics-abstractions/#gpuresource), [`GpuSampler`](/nebula/api/graphics-abstractions/#gpusampler), [`GpuSamplerAddressMode`](/nebula/api/graphics-abstractions/#gpusampleraddressmode), [`GpuSamplerFilter`](/nebula/api/graphics-abstractions/#gpusamplerfilter), [`GpuShaderModule`](/nebula/api/graphics-abstractions/#gpushadermodule), [`GpuTexture`](/nebula/api/graphics-abstractions/#gputexture), [`GpuTextureDimension`](/nebula/api/graphics-abstractions/#gputexturedimension), [`GpuTextureFormat`](/nebula/api/graphics-abstractions/#gputextureformat), [`GpuTextureInfo`](/nebula/api/graphics-abstractions/#gputextureinfo), [`GpuTextureLayout`](/nebula/api/graphics-abstractions/#gputexturelayout), [`GpuTextureReadback`](/nebula/api/graphics-abstractions/#gputexturereadback), [`GpuTextureUsage`](/nebula/api/graphics-abstractions/#gputextureusage), [`GpuUsage`](/nebula/api/graphics-abstractions/#gpuusage), [`GpuVertexFormat`](/nebula/api/graphics-abstractions/#gpuvertexformat), [`GpuVertexStepMode`](/nebula/api/graphics-abstractions/#gpuvertexstepmode), [`GraphicsContextExtensions`](/nebula/api/graphics-abstractions/#graphicscontextextensions), [`IGraphicsContext`](/nebula/api/graphics-abstractions/#igraphicscontext), [`IPass`](/nebula/api/graphics-abstractions/#ipass), [`LiteDescriptorHandle<T>`](/nebula/api/graphics-abstractions/#litedescriptorhandle-1), [`LoadOp`](/nebula/api/graphics-abstractions/#loadop), [`RenderPass`](/nebula/api/graphics-abstractions/#renderpass), [`ResourceDescriptor<T>`](/nebula/api/graphics-abstractions/#resourcedescriptor-1), [`ShaderMode`](/nebula/api/graphics-abstractions/#shadermode), [`ShaderTarget`](/nebula/api/graphics-abstractions/#shadertarget), [`StoreOp`](/nebula/api/graphics-abstractions/#storeop), [`TextureFormatExtensions`](/nebula/api/graphics-abstractions/#textureformatextensions), [`VertexAttribute`](/nebula/api/graphics-abstractions/#vertexattribute), [`VertexLayoutInfo`](/nebula/api/graphics-abstractions/#vertexlayoutinfo)'''
++++
+
+## ColorInfo {#colorinfo}
+
+```csharp
+public struct ColorInfo
+```
+
+| Member | Description |
+| -- | -- |
+| `ColorInfo()` |  |
+| `GpuTextureFormat Format` |  |
+| `GpuBlendState? Blend` |  |
+| `GpuColorWrites WriteMask` |  |
+
+## ComputePass {#computepass}
+
+```csharp
+public readonly ref struct ComputePass : IPass
+```
+
+Runs compute shaders. Dispose it at the end of the pass.
+
+| Member | Description |
+| -- | -- |
+| `void BindPipeline(GpuComputePipeline pipeline)` | Binds the specified GPU compute pipeline to the command list, setting the pipeline state for subsequent compute operations. Call this method before issuing compute dispatch commands to ensure the correct pipeline state is applied. Binding a new pipeline replaces any previously set pipeline state on the command list. `pipeline`: The GPU compute pipeline to bind. Must not be null. Specifies the pipeline state to be used for compute commands. |
+| `void SetConstants(ReadOnlySpan<byte> data, uint offset = 0)` |  |
+| `void SetConstants<T>(ReadOnlySpan<T> data, uint elementOffset = 0)` |  |
+| `void SetConstant<T>(ref T data)` |  |
+| `void SetConstantBuffer(uint index, GpuBuffer buffer)` | Sets the constant buffer at the specified index to the provided GPU buffer. Ensure that the specified GPU buffer is valid and bound before calling this method. An exception may be thrown if the index is out of range or if the buffer is not compatible with the shader stage. `index`: The zero-based index of the constant buffer to set. Must be within the valid range of available constant buffer slots for the shader stage. `buffer`: The GPU buffer to assign as the constant buffer. This buffer must be properly initialized and compatible with the shader stage that will use it. |
+| `void Dispatch(uint threadGroupCountX, uint threadGroupCountY, uint threadGroupCountZ)` | Dispatches a compute shader for execution with the specified number of thread groups in each dimension. This method is typically used in graphics programming to initiate the execution of a compute shader on the GPU. Ensure that the command list is properly configured and that all required resources are bound before calling this method. The total number of threads executed is determined by the product of the thread group counts and the thread group size defined in the compute shader. `threadGroupCountX`: The number of thread groups to dispatch in the X dimension. Must be greater than zero. `threadGroupCountY`: The number of thread groups to dispatch in the Y dimension. Must be greater than zero. `threadGroupCountZ`: The number of thread groups to dispatch in the Z dimension. Must be greater than zero. |
+| `void DispatchIndirect(GpuBuffer indirectBuffer, ulong indirectOffset)` | Executes a compute shader dispatch command using arguments read from the specified GPU buffer at the given offset. Use this method to perform indirect compute dispatches, where the thread group counts are determined at runtime by data in a GPU buffer. The buffer dependency must be declared with the IndirectArgs flag. `indirectBuffer`: The GPU buffer that contains the indirect dispatch arguments. The buffer dependency must be declared with the IndirectArgs flag. `indirectOffset`: The byte offset within the buffer where the indirect dispatch arguments begin. Must be within the bounds of the buffer. |
+| `void ClearBuffer(GpuBuffer buffer, ulong offset = 0, ulong size = ulong.MaxValue)` | Clears a provided buffer by filling it with zeros. The buffer dependency must be declared with the CopyDest flag. |
+| `void CopyBufferToBuffer(GpuBuffer source, ulong sourceOffset, GpuBuffer destination, ulong destinationOffset, ulong size)` | Copies a specified region from a source buffer to a destination buffer. The source buffer must be declared with the CopySource flag, and the destination buffer must be declared with the CopyDest flag. |
+| `void Barrier()` | Makes everything shaders have written so far visible to the shaders that run after this. Only needed between draws or dispatches in the same pass that touch the same resource, passes are already synchronized through their dependencies. |
+| `void Dispose()` |  |
+
+## DepthInfo {#depthinfo}
+
+```csharp
+public struct DepthInfo
+```
+
+| Member | Description |
+| -- | -- |
+| `DepthInfo()` |  |
+| `GpuTextureFormat Format` |  |
+| `bool DepthWriteEnabled` |  |
+| `GpuCompareFunction DepthCompare` |  |
+| `bool ClampDepth` | Flattens what is in front of the near plane or behind the far plane onto them, instead of clipping it. |
+| `bool StencilWriteEnabled` |  |
+
+## DepthResolveMode {#depthresolvemode}
+
+```csharp
+public enum DepthResolveMode
+```
+
+How the samples of a multisampled depth texture are combined into one value.
+
+| Value | Description |
+| -- | -- |
+| `Min` | The smallest depth. This is the closest surface, unless using reversed depth. |
+| `Max` | The largest depth. This is the furthest surface, unless using reversed depth. |
+| `Average` | The average of all samples. At the edges of objects this is a depth where there is no surface. |
+
+## DescriptorHandle\<T\> {#descriptorhandle-1}
+
+```csharp
+public readonly struct DescriptorHandle<T>
+```
+
+DescriptorHandles have a one to one relationship with DescriptorHandle{T} in slang. This makes them very convenient to use, at the cost of an extra uint32.
+
+If this handle cost is too high, consider using LiteDescriptorHandle{T} instead, which is just a single uint32.
+
+| Member | Description |
+| -- | -- |
+| `DescriptorHandle(ulong value)` | DescriptorHandles have a one to one relationship with DescriptorHandle{T} in slang. This makes them very convenient to use, at the cost of an extra uint32. If this handle cost is too high, consider using LiteDescriptorHandle{T} instead, which is just a single uint32. |
+| `implicit operator DescriptorHandle<T>(ResourceDescriptor<T> descriptor)` |  |
+| `static bool operator Equality(DescriptorHandle<T> left, DescriptorHandle<T> right)` |  |
+| `static bool operator Inequality(DescriptorHandle<T> left, DescriptorHandle<T> right)` |  |
+
+## DescriptorType {#descriptortype}
+
+```csharp
+public enum DescriptorType
+```
+
+How a shader uses a resource.
+
+| Value | Description |
+| -- | -- |
+| `Constant` |  |
+| `ShaderRead` |  |
+| `ShaderWrite` |  |
+
+## DispatchArguments {#dispatcharguments}
+
+```csharp
+public struct DispatchArguments
+```
+
+| Member | Description |
+| -- | -- |
+| `uint MdiConstant` |  |
+| `uint ThreadGroupCountX` |  |
+| `uint ThreadGroupCountY` |  |
+| `uint ThreadGroupCountZ` |  |
+
+## DrawIndexedArguments {#drawindexedarguments}
+
+```csharp
+public struct DrawIndexedArguments
+```
+
+| Member | Description |
+| -- | -- |
+| `uint MdiConstant` | Optional MDI data to be sent along with the draw arguments. |
+| `uint IndexCount` | Number of indices to draw. |
+| `uint InstanceCount` | Number of instances to draw. |
+| `uint FirstIndex` | Offset into the index buffer (in elements). |
+| `int BaseVertex` | Added to each index before fetching a vertex. |
+| `uint FirstInstance` | First instance to draw. Only per instance vertex buffers use it, SV\_InstanceID always starts at 0. |
+
+## GpuAlphaMode {#gpualphamode}
+
+```csharp
+public enum GpuAlphaMode
+```
+
+| Value | Description |
+| -- | -- |
+| `Unspecified` | Indicates that the transparency behavior is not specified. |
+| `Opaque` | Indicates to ignore the transparency behavior. |
+| `Premultiplied` | Indicates that the transparency behavior is premultiplied. Each color is first scaled by the alpha value. The alpha value itself is the same in both straight and premultiplied alpha. Typically, no color channel value is greater than the alpha channel value. If a color channel value in a premultiplied format is greater than the alpha channel, the standard source-over blending math results in an additive blend. |
+| `Unpremultiplied` | Indicates that the transparency behavior is not premultiplied. The alpha channel indicates the transparency of the color. |
+
+## GpuBlendComponent {#gpublendcomponent}
+
+```csharp
+public struct GpuBlendComponent
+```
+
+| Member | Description |
+| -- | -- |
+| `GpuBlendComponent()` |  |
+| `GpuBlendOperation Operation` |  |
+| `GpuBlendFactor SourceFactor` |  |
+| `GpuBlendFactor DestinationFactor` |  |
+| `static GpuBlendComponent Replace { get; }` | Default blending state that replaces destination with the source. |
+| `static GpuBlendComponent Over { get; }` | Blend state of (1 \* src) + ((1 - src\_alpha) \* dst). |
+
+## GpuBlendFactor {#gpublendfactor}
+
+```csharp
+public enum GpuBlendFactor
+```
+
+| Value | Description |
+| -- | -- |
+| `Zero` |  |
+| `One` |  |
+| `Src` |  |
+| `OneMinusSrc` |  |
+| `SrcAlpha` |  |
+| `OneMinusSrcAlpha` |  |
+| `Dst` |  |
+| `OneMinusDst` |  |
+| `DstAlpha` |  |
+| `OneMinusDstAlpha` |  |
+| `SrcAlphaSaturated` |  |
+| `Constant` |  |
+| `OneMinusConstant` |  |
+| `Src1` |  |
+| `OneMinusSrc1` |  |
+| `Src1Alpha` |  |
+| `OneMinusSrc1Alpha` |  |
+
+## GpuBlendOperation {#gpublendoperation}
+
+```csharp
+public enum GpuBlendOperation
+```
+
+| Value | Description |
+| -- | -- |
+| `Add` |  |
+| `Subtract` |  |
+| `ReverseSubtract` |  |
+| `Min` |  |
+| `Max` |  |
+
+## GpuBlendState {#gpublendstate}
+
+```csharp
+public struct GpuBlendState
+```
+
+| Member | Description |
+| -- | -- |
+| `GpuBlendState()` |  |
+| `GpuBlendComponent Color` |  |
+| `GpuBlendComponent Alpha` |  |
+| `static GpuBlendState Replace { get; }` | Blend mode that does no color blending, just overwrites the output with the contents of the shader. |
+| `static GpuBlendState AlphaBlending { get; }` | Blend mode that does standard alpha blending with non-premultiplied alpha. |
+| `static GpuBlendState PremultipliedAlphaBlending { get; }` | Blend mode that does standard alpha blending with premultiplied alpha. |
+| `static GpuBlendState Additive { get; }` | Used for glowing effects (fire, lasers, light sources). It simply sums the colors. |
+| `static GpuBlendState Multiply { get; }` | Used for shadows, stains, or darkening effects. |
+
+## GpuBuffer {#gpubuffer}
+
+```csharp
+public abstract class GpuBuffer : GpuResource
+```
+
+Memory on the GPU, for anything that is not an image.
+
+| Member | Description |
+| -- | -- |
+| `ReadOnlySpan<byte> Label { get; }` | Gets the name for debugging, in UTF-8. |
+| `GpuHeapType HeapType { get; }` | Gets where the memory of this buffer is. |
+| `GpuBufferUsage Usage { get; }` | What usage this buffer is allowed. |
+| `uint ElementCount { get; }` | Gets the number of elements in this buffer. Will equal SizeInBytes if ElementSize is 1. |
+| `uint Stride { get; }` | Gets the stride (individual element size) of this buffer in bytes. For byte-address buffers, this will be 1. |
+| `uint TotalSizeInBytes { get; }` | Gets the size of this buffer in bytes. |
+| `virtual uint MemoryInBytes { get; }` | Gets how much memory this buffer has, which is less than its size if it's sparse. |
+| `uint? FreeInBytes { get; }` | Gets how much of this buffer is free, if it's shared by many allocations. Otherwise null. |
+| `uint Alignment { get; }` | Gets the alignment of this buffer. |
+| `abstract ResourceDescriptor<GpuBuffer> GetDescriptorIndex(DescriptorType type)` | Gets the index shaders use to access this buffer. Throws if the buffer wasn't created with a usage allowing it. |
+| `bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider)` |  |
+
+## GpuBufferInfo {#gpubufferinfo}
+
+```csharp
+public ref struct GpuBufferInfo
+```
+
+| Member | Description |
+| -- | -- |
+| `GpuBufferInfo()` |  |
+| `GpuBufferUsage Usage` |  |
+| `ReadOnlySpan<byte> Label` |  |
+| `uint ElementCount` |  |
+| `uint Stride` |  |
+| `GpuHeapType HeapType` |  |
+| `bool IsSparse` | Creates it without any memory, for large buffers that are rarely full. Use [`IGraphicsContext.EnsureBufferMemory`](/nebula/api/graphics-abstractions/#igraphicscontext) before a part of it is read or written. |
+| `uint TotalSizeInBytes { get; }` | Total size of the buffer in bytes. Throws if this doesn't fit, rather than wrapping to a buffer that is too small. |
+
+## GpuBufferUsage {#gpubufferusage}
+
+```csharp
+public enum GpuBufferUsage : uint
+```
+
+| Value | Description |
+| -- | -- |
+| `None` |  |
+| `Vertex` |  |
+| `Index` |  |
+| `Uniform` |  |
+| `Storage` |  |
+| `Indirect` |  |
+| `CopyDst` |  |
+| `CopySrc` |  |
+
+## GpuBufferWriteType {#gpubufferwritetype}
+
+```csharp
+public enum GpuBufferWriteType
+```
+
+| Value | Description |
+| -- | -- |
+| `Auto` | Let nebula determine the best way to write the buffer. |
+| `StagingBuffer` | Data is written to a CPU staging buffer, then copied over to the GPU at start of frame. Each write creates a new staging buffer. |
+| `RingBuffer` | Data is written to a CPU ring buffer, then copied over to the GPU at the start of each frame. The ring buffer is persistently mapped. |
+| `Direct` | Data is written directly to the GPU buffer if Resize-BAR is enabled. |
+
+## GpuColorTarget {#gpucolortarget}
+
+```csharp
+public struct GpuColorTarget
+```
+
+| Member | Description |
+| -- | -- |
+| `GpuColorTarget()` |  |
+| `GpuTexture Texture` |  |
+| `GpuTexture? ResolveTarget` | If Texture is multisampled, the target to resolve to after the pass completes. |
+| `LoadOp LoadOp` |  |
+| `StoreOp StoreOp` |  |
+| `Vector4 ClearColor` |  |
+
+## GpuColorWrites {#gpucolorwrites}
+
+```csharp
+public enum GpuColorWrites : byte
+```
+
+| Value | Description |
+| -- | -- |
+| `None` |  |
+| `Red` |  |
+| `Green` |  |
+| `Blue` |  |
+| `Alpha` |  |
+| `All` |  |
+
+## GpuCompareFunction {#gpucomparefunction}
+
+```csharp
+public enum GpuCompareFunction
+```
+
+| Value | Description |
+| -- | -- |
+| `Never` |  |
+| `Less` |  |
+| `Equal` |  |
+| `LessEqual` |  |
+| `Greater` |  |
+| `NotEqual` |  |
+| `GreaterEqual` |  |
+| `Always` |  |
+
+## GpuComparisonFunction {#gpucomparisonfunction}
+
+```csharp
+public enum GpuComparisonFunction
+```
+
+| Value | Description |
+| -- | -- |
+| `Never` |  |
+| `Less` |  |
+| `Equal` |  |
+| `LessEqual` |  |
+| `Greater` |  |
+| `NotEqual` |  |
+| `GreaterEqual` |  |
+| `Always` |  |
+
+## GpuComputePassInfo {#gpucomputepassinfo}
+
+```csharp
+public ref struct GpuComputePassInfo
+```
+
+| Member | Description |
+| -- | -- |
+| `GpuComputePassInfo()` |  |
+| `ReadOnlySpan<byte> Label` |  |
+| `ReadOnlySpan<GpuDependency> Dependencies` |  |
+
+## GpuComputePipeline {#gpucomputepipeline}
+
+```csharp
+public abstract class GpuComputePipeline : GpuResource
+```
+
+## GpuComputePipelineInfo {#gpucomputepipelineinfo}
+
+```csharp
+public ref struct GpuComputePipelineInfo
+```
+
+| Member | Description |
+| -- | -- |
+| `GpuComputePipelineInfo()` |  |
+| `ReadOnlySpan<byte> Label` |  |
+| `GpuShaderModule Shader` |  |
+
+## GpuCullMode {#gpucullmode}
+
+```csharp
+public enum GpuCullMode
+```
+
+| Value | Description |
+| -- | -- |
+| `None` |  |
+| `Front` |  |
+| `Back` |  |
+
+## GpuDependency {#gpudependency}
+
+```csharp
+public struct GpuDependency
+```
+
+What a pass reads or writes. The engine makes sure that whatever wrote to it before is done.
+
+| Member | Description |
+| -- | -- |
+| `GpuDependency()` |  |
+| `GpuResource Resource` |  |
+| `GpuUsage Usage` |  |
+| `static GpuDependency Read(GpuTexture texture, GpuUsage usage = GpuUsage.ShaderRead)` |  |
+| `static GpuDependency Write(GpuTexture texture, GpuUsage usage = GpuUsage.ShaderWrite)` |  |
+| `static GpuDependency Read<T>(UniformBuffer<T> buffer, GpuUsage usage = GpuUsage.ShaderRead)` |  |
+| `static GpuDependency Read(GpuBufferHeap buffer, GpuUsage usage = GpuUsage.ShaderRead)` |  |
+| `static GpuDependency Read(GpuBuffer buffer, GpuUsage usage = GpuUsage.ShaderRead)` |  |
+| `static GpuDependency Write<T>(UniformBuffer<T> buffer, GpuUsage usage = GpuUsage.ShaderWrite)` |  |
+| `static GpuDependency Write(GpuBufferHeap buffer, GpuUsage usage = GpuUsage.ShaderWrite)` |  |
+| `static GpuDependency Write(GpuBuffer buffer, GpuUsage usage = GpuUsage.ShaderWrite)` |  |
+
+## GpuDepthTarget {#gpudepthtarget}
+
+```csharp
+public struct GpuDepthTarget
+```
+
+| Member | Description |
+| -- | -- |
+| `GpuDepthTarget()` |  |
+| `GpuTexture Texture` |  |
+| `ushort Layer` | The layer of a texture array to draw to, the others are left as they are. |
+| `GpuTexture? ResolveTarget` | The target to resolve to after the pass completes. If Texture isn't multisampled, it's copied. |
+| `DepthResolveMode ResolveMode` | How to combine samples when resolving. Falls back to [`DepthResolveMode.Average`](/nebula/api/graphics-abstractions/#depthresolvemode) on hardware that doesn't support the others. |
+| `LoadOp DepthLoadOp` |  |
+| `StoreOp DepthStoreOp` |  |
+| `float DepthClearValue` |  |
+| `bool DepthReadOnly` |  |
+| `LoadOp StencilLoadOp` |  |
+| `StoreOp StencilStoreOp` |  |
+| `byte StencilClearValue` |  |
+| `bool StencilReadOnly` |  |
+
+## GpuExtent3D {#gpuextent3d}
+
+```csharp
+public struct GpuExtent3D
+```
+
+| Member | Description |
+| -- | -- |
+| `GpuExtent3D()` |  |
+| `GpuExtent3D(uint width, uint height, ushort depthOrArrayLayers = 1)` |  |
+| `GpuExtent3D(int width, int height, int depthOrArrayLayers = 1)` |  |
+| `uint Width` |  |
+| `uint Height` |  |
+| `ushort DepthOrArrayLayers` |  |
+
+## GpuFrontFace {#gpufrontface}
+
+```csharp
+public enum GpuFrontFace
+```
+
+| Value | Description |
+| -- | -- |
+| `CCW` | Triangles with vertices in counter clockwise order are considered the front face. This is the default with right handed coordinate spaces. |
+| `CW` | Triangles with vertices in clockwise order are considered the front face. This is the default with left handed coordinate spaces. |
+
+## GpuHeapType {#gpuheaptype}
+
+```csharp
+public enum GpuHeapType
+```
+
+| Value | Description |
+| -- | -- |
+| `Gpu` | GpuBuffer is created within GPU memory. This is the most common type of buffer and is ideal for buffers that are frequently read from by the GPU, such as vertex buffers, index buffers, and constant buffers. |
+| `Cpu` | GpuBuffer is created within CPU memory. This type of buffer is ideal for buffers that are frequently updated by the CPU, such as staging buffers for data uploads. |
+
+## GpuImageCopyView {#gpuimagecopyview}
+
+```csharp
+public struct GpuImageCopyView
+```
+
+| Member | Description |
+| -- | -- |
+| `GpuTexture Texture` |  |
+| `uint MipLevel` |  |
+| `Vector3ui Origin` |  |
+
+## GpuIndexFormat {#gpuindexformat}
+
+```csharp
+public enum GpuIndexFormat
+```
+
+| Value | Description |
+| -- | -- |
+| `UInt16` |  |
+| `UInt32` |  |
+
+## GpuPassTime {#gpupasstime}
+
+```csharp
+public readonly record struct GpuPassTime
+```
+
+How long the GPU took for the passes with this label in one frame.
+
+| Member | Description |
+| -- | -- |
+| `GpuPassTime(string Label, double Milliseconds)` | How long the GPU took for the passes with this label in one frame. |
+| `string Label { get; init; }` |  |
+| `double Milliseconds { get; init; }` |  |
+
+## GpuPolygonMode {#gpupolygonmode}
+
+```csharp
+public enum GpuPolygonMode
+```
+
+| Value | Description |
+| -- | -- |
+| `Fill` |  |
+| `Line` |  |
+
+## GpuPrimitiveTopology {#gpuprimitivetopology}
+
+```csharp
+public enum GpuPrimitiveTopology
+```
+
+| Value | Description |
+| -- | -- |
+| `Point` |  |
+| `Line` |  |
+| `Triangle` |  |
+| `Patch` |  |
+
+## GpuRenderPassInfo {#gpurenderpassinfo}
+
+```csharp
+public ref struct GpuRenderPassInfo
+```
+
+| Member | Description |
+| -- | -- |
+| `GpuRenderPassInfo()` |  |
+| `ReadOnlySpan<byte> Label` |  |
+| `GpuDepthTarget? DepthTarget` |  |
+| `ReadOnlySpan<GpuColorTarget> ColorTargets` |  |
+| `ReadOnlySpan<GpuDependency> Dependencies` |  |
+
+## GpuRenderPipeline {#gpurenderpipeline}
+
+```csharp
+public abstract class GpuRenderPipeline : GpuResource
+```
+
+## GpuRenderPipelineInfo {#gpurenderpipelineinfo}
+
+```csharp
+public ref struct GpuRenderPipelineInfo
+```
+
+| Member | Description |
+| -- | -- |
+| `GpuRenderPipelineInfo()` |  |
+| `ReadOnlySpan<byte> Label` |  |
+| `ReadOnlySpan<VertexLayoutInfo> VertexInfo` |  |
+| `GpuShaderModule VertexShader` |  |
+| `GpuShaderModule? FragmentShader` |  |
+| `GpuPrimitiveTopology Topology` |  |
+| `uint SampleCount` |  |
+| `GpuCullMode CullMode` |  |
+| `GpuFrontFace FrontFace` |  |
+| `GpuPolygonMode PolygonMode` |  |
+| `ReadOnlySpan<ColorInfo> ColorTargets` |  |
+| `DepthInfo? DepthTarget` |  |
+
+## GpuResource {#gpuresource}
+
+```csharp
+public abstract class GpuResource
+```
+
+Something that lives on the GPU. What backs it is up to the graphics backend, and isn't visible from here.
+
+| Member | Description |
+| -- | -- |
+| `bool IsValid { get; protected set; }` |  |
+| `abstract void Dispose(bool immediately)` |  |
+| `void Dispose()` |  |
+
+## GpuSampler {#gpusampler}
+
+```csharp
+public abstract class GpuSampler : GpuResource
+```
+
+| Member | Description |
+| -- | -- |
+| `abstract ResourceDescriptor<GpuSampler> GetDescriptorIndex()` | Gets the index shaders use to access this sampler. |
+
+## GpuSamplerAddressMode {#gpusampleraddressmode}
+
+```csharp
+public enum GpuSamplerAddressMode
+```
+
+| Value | Description |
+| -- | -- |
+| `Wrap` |  |
+| `Mirror` |  |
+| `Clamp` |  |
+| `Border` |  |
+
+## GpuSamplerFilter {#gpusamplerfilter}
+
+```csharp
+public enum GpuSamplerFilter
+```
+
+| Value | Description |
+| -- | -- |
+| `Point` |  |
+| `Linear` |  |
+| `Anisotropic` |  |
+
+## GpuShaderModule {#gpushadermodule}
+
+```csharp
+public abstract class GpuShaderModule : GpuResource
+```
+
+## GpuTexture {#gputexture}
+
+```csharp
+public abstract class GpuTexture : GpuResource, IAsset
+```
+
+An image on the GPU.
+
+| Member | Description |
+| -- | -- |
+| `static Handle<GpuTexture> Default { get; }` |  |
+| `static Handle<GpuTexture> Missing { get; }` |  |
+| `static Handle<GpuTexture> BlankDiffuse { get; }` |  |
+| `static Handle<GpuTexture> BlankNormal { get; }` |  |
+| `string Label { get; }` | Gets the readable label for this asset. |
+| `GpuTextureUsage Usage { get; }` |  |
+| `GpuTextureFormat Format { get; }` |  |
+| `GpuTextureDimension Dimension { get; }` |  |
+| `uint Width { get; }` |  |
+| `uint Height { get; }` |  |
+| `ushort DepthOrArrayLayers { get; }` |  |
+| `ushort MipLevelCount { get; }` |  |
+| `ushort SampleCount { get; }` |  |
+| `abstract ulong ImTextureID { get; }` | Used to draw this texture with ImGui. |
+| `abstract ResourceDescriptor<GpuTexture> GetDescriptorIndex(DescriptorType type)` | Gets the index shaders use to access this texture. Throws if the texture wasn't created with a usage allowing it. |
+
+## GpuTextureDimension {#gputexturedimension}
+
+```csharp
+public enum GpuTextureDimension
+```
+
+| Value | Description |
+| -- | -- |
+| `_1D` |  |
+| `_2D` |  |
+| `_2DArray` |  |
+| `Cube` |  |
+| `CubeArray` |  |
+| `_3D` |  |
+
+## GpuTextureFormat {#gputextureformat}
+
+```csharp
+public enum GpuTextureFormat
+```
+
+| Value | Description |
+| -- | -- |
+| `Undefined` |  |
+| `RGBA8UnormSrgb` |  |
+| `RGBA8Unorm` |  |
+| `RGBA16Float` |  |
+| `Depth32Float` |  |
+| `R32Float` |  |
+| `R16Float` |  |
+| `BC7UnormSrgb` | Compressed colors with a byte per pixel. Shaders read them like any other, but nothing can be drawn to them. The size of the texture must be a multiple of 4. |
+| `BC7Unorm` | Compressed colors with a byte per pixel. Shaders read them like any other, but nothing can be drawn to them. The size of the texture must be a multiple of 4. |
+
+## GpuTextureInfo {#gputextureinfo}
+
+```csharp
+public ref struct GpuTextureInfo
+```
+
+| Member | Description |
+| -- | -- |
+| `GpuTextureInfo()` |  |
+| `ReadOnlySpan<byte> Label` | Debug label of the texture. This will show up in graphics debuggers for easy identification. |
+| `GpuTextureUsage Usage` | Allowed usages of the texture. |
+| `GpuTextureFormat Format` | Format of the texture. |
+| `GpuTextureDimension Dimension` | Dimensions of the texture. |
+| `ushort MipLevelCount` | Mip count of texture. For a texture with no extra mips, this must be 1. |
+| `ushort SampleCount` | Sample count of texture. |
+| `GpuExtent3D Size` |  |
+| `Vector4? ClearColor` |  |
+| `float? ClearDepth` |  |
+| `byte? ClearStencil` |  |
+
+## GpuTextureLayout {#gputexturelayout}
+
+```csharp
+public struct GpuTextureLayout
+```
+
+How pixels are stored. For compressed formats, a row has the blocks of 4 rows of pixels.
+
+| Member | Description |
+| -- | -- |
+| `GpuTextureLayout()` |  |
+| `uint Offset` |  |
+| `uint BytesPerRow` |  |
+| `uint RowsPerImage` |  |
+
+## GpuTextureReadback {#gputexturereadback}
+
+```csharp
+public abstract class GpuTextureReadback
+```
+
+A copy of a texture on its way back from the GPU, made by [`IGraphicsContext.ReadTexture`](/nebula/api/graphics-abstractions/#igraphicscontext).
+
+| Member | Description |
+| -- | -- |
+| `protected GpuTextureReadback(uint width, uint height, GpuTextureFormat format)` | A copy of a texture on its way back from the GPU, made by [`IGraphicsContext.ReadTexture`](/nebula/api/graphics-abstractions/#igraphicscontext). |
+| `uint Width { get; }` |  |
+| `uint Height { get; }` |  |
+| `GpuTextureFormat Format { get; }` |  |
+| `abstract byte[] Read()` | Waits for the GPU to finish the copy. The frame it was made in must have ended. Returns: The pixels in the format of the texture, row after row without padding. |
+| `abstract void Dispose()` |  |
+
+## GpuTextureUsage {#gputextureusage}
+
+```csharp
+public enum GpuTextureUsage : uint
+```
+
+| Value | Description |
+| -- | -- |
+| `None` |  |
+| `CopySrc` |  |
+| `CopyDst` |  |
+| `TextureBinding` |  |
+| `StorageBinding` |  |
+| `RenderAttachment` |  |
+| `GenerateMips` | Allows [`IGraphicsContext.GenerateMips`](/nebula/api/graphics-abstractions/#igraphicscontext) to be called on this texture. Internally this enables unordered access on the resource (and makes sRGB resources typeless so a UNORM UAV can alias them). |
+
+## GpuUsage {#gpuusage}
+
+```csharp
+public enum GpuUsage
+```
+
+What a pass does with a resource.
+
+| Value | Description |
+| -- | -- |
+| `None` |  |
+| `ShaderRead` |  |
+| `IndirectArgs` |  |
+| `ConstantBuffer` |  |
+| `IndexBuffer` |  |
+| `VertexBuffer` |  |
+| `CopySource` |  |
+| `ShaderWrite` |  |
+| `CopyDest` |  |
+
+## GpuVertexFormat {#gpuvertexformat}
+
+```csharp
+public enum GpuVertexFormat
+```
+
+| Value | Description |
+| -- | -- |
+| `Uint8` |  |
+| `Uint8x2` |  |
+| `Uint8x4` |  |
+| `Sint8` |  |
+| `Sint8x2` |  |
+| `Sint8x4` |  |
+| `Unorm8` |  |
+| `Unorm8x2` |  |
+| `Unorm8x4` |  |
+| `Snorm8` |  |
+| `Snorm8x2` |  |
+| `Snorm8x4` |  |
+| `Uint16` |  |
+| `Uint16x2` |  |
+| `Uint16x4` |  |
+| `Sint16` |  |
+| `Sint16x2` |  |
+| `Sint16x4` |  |
+| `Unorm16` |  |
+| `Unorm16x2` |  |
+| `Unorm16x4` |  |
+| `Snorm16` |  |
+| `Snorm16x2` |  |
+| `Snorm16x4` |  |
+| `Float16` |  |
+| `Float16x2` |  |
+| `Float16x4` |  |
+| `Float32` |  |
+| `Float32x2` |  |
+| `Float32x3` |  |
+| `Float32x4` |  |
+| `Uint32` |  |
+| `Uint32x2` |  |
+| `Uint32x3` |  |
+| `Uint32x4` |  |
+| `Sint32` |  |
+| `Sint32x2` |  |
+| `Sint32x3` |  |
+| `Sint32x4` |  |
+| `Unorm10_10_10_2` |  |
+| `Unorm8x4BGRA` |  |
+
+## GpuVertexStepMode {#gpuvertexstepmode}
+
+```csharp
+public enum GpuVertexStepMode
+```
+
+| Value | Description |
+| -- | -- |
+| `Vertex` |  |
+| `Instance` |  |
+
+## GraphicsContextExtensions {#graphicscontextextensions}
+
+```csharp
+public static class GraphicsContextExtensions
+```
+
+| Member | Description |
+| -- | -- |
+| `GpuBuffer CreateBuffer<T>(this IGraphicsContext context, ReadOnlySpan<byte> Label, uint elementCount, GpuBufferUsage usage)` | Creates a new uninitialized GPU buffer of the specified type and element count. |
+| `GpuBuffer CreateBuffer<T>(this IGraphicsContext context, ReadOnlySpan<byte> Label, ReadOnlySpan<T> data, GpuBufferUsage usage)` | Creates a new GPU buffer of the specified type and fills it with data. |
+| `void WriteBuffer<T>(this IGraphicsContext context, GpuBuffer buffer, ReadOnlySpan<T> data, uint elementOffset = 0, GpuBufferWriteType writeType = GpuBufferWriteType.Auto)` |  |
+| `GpuTexture CreateTextureFromCheckeredPattern(this IGraphicsContext context, in GpuTextureInfo info, Vector4 color1, Vector4 color2)` | Creates a texture filled with a 4x4 checkerboard of `color1` and `color2`. |
+| `GpuTexture CreateTextureFromColor(this IGraphicsContext context, in GpuTextureInfo info, Vector4 color)` | Creates a texture filled with a single color. |
+| `GpuTexture CreateTextureFromPixels<T>(this IGraphicsContext context, in GpuTextureInfo info, ReadOnlySpan<T> pixels)` | Creates a texture from tightly packed pixel data for mip 0 of every array layer (layer after layer, row after row). The pixel data must already be in the texture's format. If the texture has more than one mip level, the remaining levels are generated on the GPU. |
+| `void WritePixels<T>(this IGraphicsContext context, GpuTexture texture, ReadOnlySpan<T> pixels)` | Replaces everything in a 2D texture without mips, such as for one that is drawn on the CPU. The pixel data is tightly packed and must already be in the texture's format. |
+| `GpuTexture CreateTextureFromMips(this IGraphicsContext context, in GpuTextureInfo info, ReadOnlySpan<byte> pixels)` | Creates a 2D texture from tightly packed pixel data for all of its mip levels, from the largest to the smallest. |
+
+## IGraphicsContext {#igraphicscontext}
+
+```csharp
+public interface IGraphicsContext
+```
+
+The GPU. Creates resources and starts passes, in the same way on all platforms.
+
+| Member | Description |
+| -- | -- |
+| `bool IsRayTracingSupported { get; }` |  |
+| `bool IsIntegrated { get; }` | If the GPU is a part of the processor and uses the same memory, which makes it a lot slower than others. The ones of Apple are fast enough to not count as one. |
+| `ShaderMode ShaderMode { get; }` | Gets where shaders come from. |
+| `ReadOnlySpan<GpuPassTime> PassTimes { get; }` | How long the GPU took for each pass in the order they ran, the first is the whole frame. These are a few frames old, as the GPU has to finish them first, and empty until it has. Passes with the same label are added up. |
+| `GpuShaderModule LoadShaderModule(ShaderTarget target, string path, ReadOnlySpan<byte> entryPoint, IDictionary<string, string> macros)` | Loads a shader. With [`ShaderMode.Cooked`](/nebula/api/graphics-abstractions/#shadermode) the file doesn't have to exist. |
+| `GpuBuffer CreateBuffer(in GpuBufferInfo info)` |  |
+| `void EnsureBufferMemory(GpuBuffer buffer, uint byteOffset, uint size)` | Gives a part of a sparse buffer the memory it needs. It keeps this until it's disposed, and what is in it is undefined until something is written to it. Does nothing for other buffers. |
+| `void WriteBuffer(GpuBuffer buffer, ReadOnlySpan<byte> data, ulong byteOffset = 0, GpuBufferWriteType writeType = GpuBufferWriteType.Auto)` |  |
+| `void ClearBuffer(GpuBuffer buffer, ulong byteOffset = 0, ulong size = ulong.MaxValue)` | Clears a buffer. Note: This will clear at the start of frame, if you wish to clear inline (e.g. between passes), call Clear within GpuComputePass or GpuRenderPass. |
+| `GpuComputePipeline CreateComputePipeline(in GpuComputePipelineInfo info)` |  |
+| `GpuRenderPipeline CreateRenderPipeline(in GpuRenderPipelineInfo info)` |  |
+| `GpuSampler CreateSampler(SamplerType type)` |  |
+| `GpuSampler CreateSampler(ComparisonSamplerType type)` |  |
+| `GpuTexture CreateTexture(in GpuTextureInfo info)` |  |
+| `void WriteTexture(GpuImageCopyView destination, GpuExtent3D size, GpuTextureLayout layout, ReadOnlySpan<byte> data)` |  |
+| `void GenerateMips(GpuTexture texture)` | Generates mip levels 1..N of every array layer on the GPU by downsampling mip 0. The texture must have been created with [`GpuTextureUsage.GenerateMips`](/nebula/api/graphics-abstractions/#gputextureusage). This is queued alongside pending writes, so call it after [`IGraphicsContext.WriteTexture`](/nebula/api/graphics-abstractions/#igraphicscontext) has been used to fill mip 0. |
+| `GpuTextureReadback ReadTexture(GpuTexture texture, uint mipLevel = 0)` | Copies a mip level of a color texture so it can be read, as it is at this point in the frame. This can also be the surface texture. Call it between passes, and read the result after [`IGraphicsContext.EndFrame`](/nebula/api/graphics-abstractions/#igraphicscontext). |
+| `RenderPass BeginRenderPass(in GpuRenderPassInfo info)` |  |
+| `ComputePass BeginComputePass(in GpuComputePassInfo info)` |  |
+
+## IPass {#ipass}
+
+```csharp
+public interface IPass
+```
+
+| Member | Description |
+| -- | -- |
+| `void SetConstants(ReadOnlySpan<byte> data, uint offset = 0)` |  |
+| `void SetConstants<T>(ReadOnlySpan<T> data, uint elementOffset = 0)` |  |
+| `void SetConstant<T>(ref T data)` |  |
+| `void SetConstantBuffer(uint index, GpuBuffer buffer)` | Sets the constant buffer at the specified index to the provided GPU buffer. Ensure that the specified GPU buffer is valid and bound before calling this method. An exception may be thrown if the index is out of range or if the buffer is not compatible with the shader stage. `index`: The zero-based index of the constant buffer to set. Must be within the valid range of available constant buffer slots for the shader stage. `buffer`: The GPU buffer to assign as the constant buffer. This buffer must be properly initialized and compatible with the shader stage that will use it. |
+| `void ClearBuffer(GpuBuffer buffer, ulong offset, ulong size)` | Clears a provided buffer by filling it with zeros. The buffer dependency must be declared with the CopyDest flag. |
+| `void CopyBufferToBuffer(GpuBuffer source, ulong sourceOffset, GpuBuffer destination, ulong destinationOffset, ulong size)` | Copies a specified region from a source buffer to a destination buffer. The source buffer must be declared with the CopySource flag, and the destination buffer must be declared with the CopyDest flag. |
+| `void Barrier()` | Makes everything shaders have written so far visible to the shaders that run after this. Only needed between draws or dispatches in the same pass that touch the same resource, passes are already synchronized through their dependencies. |
+
+## LiteDescriptorHandle\<T\> {#litedescriptorhandle-1}
+
+```csharp
+public readonly struct LiteDescriptorHandle<T>
+```
+
+Represents a lite alternative to DescriptorHandle{T}. As this is uint32 you must specify uint within slang shaders, and use .view{T} to access the raw resource. This is more error prone as there's no type safety, but it can be more efficient if you are low on space.
+
+| Member | Description |
+| -- | -- |
+| `LiteDescriptorHandle(uint descriptorIndex)` | Represents a lite alternative to DescriptorHandle{T}. As this is uint32 you must specify uint within slang shaders, and use .view{T} to access the raw resource. This is more error prone as there's no type safety, but it can be more efficient if you are low on space. |
+| `readonly uint DescriptorIndex` |  |
+| `implicit operator LiteDescriptorHandle<T>(uint index)` |  |
+| `implicit operator LiteDescriptorHandle<T>(ResourceDescriptor<T> descriptor)` |  |
+| `static bool operator Equality(LiteDescriptorHandle<T> left, LiteDescriptorHandle<T> right)` |  |
+| `static bool operator Inequality(LiteDescriptorHandle<T> left, LiteDescriptorHandle<T> right)` |  |
+
+## LoadOp {#loadop}
+
+```csharp
+public enum LoadOp
+```
+
+What is in a texture at the start of a pass.
+
+| Value | Description |
+| -- | -- |
+| `Load` |  |
+| `Clear` |  |
+| `DontCare` |  |
+
+## RenderPass {#renderpass}
+
+```csharp
+public readonly ref struct RenderPass : IPass
+```
+
+Draws to textures. Dispose it at the end of the pass.
+
+| Member | Description |
+| -- | -- |
+| `void BindPipeline(GpuRenderPipeline pipeline)` | Binds the specified GPU render pipeline to the command list for rendering operations. This method configures the command list to use the provided pipeline for subsequent draw calls. Ensure that the pipeline is properly initialized before binding. `pipeline`: The GPU render pipeline to bind, which contains the pipeline state and primitive topology settings. |
+| `void SetConstants(ReadOnlySpan<byte> data, uint offset = 0)` |  |
+| `void SetConstants<T>(ReadOnlySpan<T> data, uint elementOffset = 0)` |  |
+| `void SetConstant<T>(ref T data)` |  |
+| `void SetConstantBuffer(uint index, GpuBuffer buffer)` | Sets the constant buffer at the specified index to the provided GPU buffer. Ensure that the specified GPU buffer is valid and bound before calling this method. An exception may be thrown if the index is out of range or if the buffer is not compatible with the shader stage. `index`: The zero-based index of the constant buffer to set. Must be within the valid range of available constant buffer slots for the shader stage. `buffer`: The GPU buffer to assign as the constant buffer. This buffer must be properly initialized and compatible with the shader stage that will use it. |
+| `void DrawInstanced(uint vertexCount, uint instanceCount, uint firstVertex, uint firstInstance)` | Executes an instanced draw call, rendering multiple instances of geometry in a single operation. Instanced rendering improves performance by reducing the number of draw calls required when rendering multiple copies of the same geometry. Use this method when you need to efficiently render many instances of an object with shared vertex data. `vertexCount`: The number of vertices to render for each instance. `instanceCount`: The total number of instances to render. `firstVertex`: The index of the first vertex to render in each instance. `firstInstance`: The index of the first instance to start rendering from. |
+| `void DrawIndexedInstanced(uint indexCount, uint instanceCount, uint firstIndex, int baseVertex, uint firstInstance)` | Executes a draw call that renders multiple indexed instances of a geometry, enabling efficient instanced rendering of repeated objects. Use this method when rendering multiple instances of the same geometry to improve performance and reduce draw calls. Instanced rendering is commonly used for objects such as particles, foliage, or repeated meshes. `indexCount`: The number of indices to use for each instance. Must be greater than zero. `instanceCount`: The number of instances to render. Each instance uses the specified indices. `firstIndex`: The zero-based index of the first index to use from the index buffer. `baseVertex`: The value added to each index before accessing the vertex buffer, allowing for offsetting into different vertex data. `firstInstance`: The zero-based index of the first instance to render. Used for instance-specific data or offsets. |
+| `void DrawIndexedInstancedIndirect(GpuBuffer indirectBuffer, ulong indirectOffset, uint count)` | Executes multiple indexed, instanced draw calls using parameters specified in an indirect buffer. Before calling this method, ensure that the indirect buffer is properly populated with the required draw parameters and is in the correct resource state for indirect argument access. The method will assert that the buffer is in the appropriate state. `indirectBuffer`: The GPU buffer containing the indirect draw parameters. The buffer must be in a state that allows indirect argument access. `indirectOffset`: The byte offset within the indirect buffer at which the draw parameters begin. `count`: The number of indexed draw calls to execute, as specified in the indirect buffer. |
+| `void DrawIndexedInstancedIndirectMulti(GpuBuffer indirectBuffer, ulong indirectOffset, GpuBuffer countBuffer, ulong countBufferOffset, uint maxCount)` | Executes multiple indexed, instanced draw calls using indirect arguments and a count value sourced from GPU buffers. Both indirectBuffer and countBuffer must be properly initialized and transitioned to the IndirectArgs state before calling this method. The actual number of draw calls executed is determined by the value in countBuffer, up to maxCount. `indirectBuffer`: The GPU buffer containing the indirect draw arguments. Must be in the correct state for indirect argument usage. `indirectOffset`: The byte offset within the indirectBuffer where the draw arguments begin. `countBuffer`: The GPU buffer containing the count of draw calls to execute. Must be in the correct state for indirect argument usage. `countBufferOffset`: The byte offset within the countBuffer where the count value is located. `maxCount`: The maximum number of draw calls to execute. Limits the number of instances drawn, regardless of the value in countBuffer. |
+| `void DrawIndexedInstancedIndirectMultiCount(GpuBuffer indirectBuffer, ulong indirectOffset, uint count)` | Executes multiple indexed, instanced draw calls using indirect arguments and a count value. indirectBuffer must be properly initialized and transitioned to the IndirectArgs state before calling this method. `indirectBuffer`: The GPU buffer containing the indirect draw arguments. Must be in the correct state for indirect argument usage. `indirectOffset`: The byte offset within the indirectBuffer where the draw arguments begin. `count`: The number of draw calls to execute. |
+| `void SetIndexBuffer(GpuBuffer buffer, GpuIndexFormat indexFormat, ulong offset, ulong size)` |  |
+| `void SetVertexBuffer(uint slot, GpuBuffer buffer, ulong offset, ulong size)` |  |
+| `void ClearBuffer(GpuBuffer buffer, ulong offset = 0, ulong size = ulong.MaxValue)` | Clears a provided buffer by filling it with zeros. The buffer dependency must be declared with the CopyDest flag. |
+| `void CopyBufferToBuffer(GpuBuffer source, ulong sourceOffset, GpuBuffer destination, ulong destinationOffset, ulong size)` | Copies a specified region from a source buffer to a destination buffer. The source buffer must be declared with the CopySource flag, and the destination buffer must be declared with the CopyDest flag. |
+| `void SetBlendConstant(Vector4 color)` |  |
+| `void SetScissorRect(uint x, uint y, uint width, uint height)` |  |
+| `void SetViewport(float x, float y, float width, float height, float minDepth = 0f, float maxDepth = 1f)` |  |
+| `void Barrier()` | Makes everything shaders have written so far visible to the shaders that run after this. Only needed between draws or dispatches in the same pass that touch the same resource, passes are already synchronized through their dependencies. |
+| `void Dispose()` |  |
+
+## ResourceDescriptor\<T\> {#resourcedescriptor-1}
+
+```csharp
+public readonly ref struct ResourceDescriptor<T>
+```
+
+How shaders find a resource. This can be stored as either kind of handle, whichever the shader has.
+
+It can only be converted to one, so that it never ends up in a buffer or the constants as it is.
+
+| Member | Description |
+| -- | -- |
+| `ResourceDescriptor(uint index, ulong value)` | How shaders find a resource. This can be stored as either kind of handle, whichever the shader has. It can only be converted to one, so that it never ends up in a buffer or the constants as it is. `index`: Where it is in the descriptor heap. `value`: What a DescriptorHandle{T} has in a shader. |
+| `uint DescriptorIndex { get; }` | Where it is in the descriptor heap. This is what shaders have to call .view{T} on. |
+| `implicit operator ResourceDescriptor<T>(uint index)` |  |
+
+## ShaderMode {#shadermode}
+
+```csharp
+public enum ShaderMode
+```
+
+| Value | Description |
+| -- | -- |
+| `Compile` | They are compiled from their source files, which can change at any time. |
+| `Cook` | The same, but only to save them. Every shader that could be needed has to be loaded once. |
+| `Cooked` | They were already compiled while publishing, and there are no source files. |
+
+## ShaderTarget {#shadertarget}
+
+```csharp
+public enum ShaderTarget
+```
+
+| Value | Description |
+| -- | -- |
+| `Vertex` |  |
+| `Fragment` |  |
+| `Compute` |  |
+
+## StoreOp {#storeop}
+
+```csharp
+public enum StoreOp
+```
+
+What happens to a texture at the end of a pass.
+
+| Value | Description |
+| -- | -- |
+| `Store` |  |
+| `Discard` |  |
+| `DontCare` |  |
+
+## TextureFormatExtensions {#textureformatextensions}
+
+```csharp
+public static class TextureFormatExtensions
+```
+
+| Member | Description |
+| -- | -- |
+| `bool IsDepthFormat(this GpuTextureFormat format)` |  |
+| `bool IsStencilFormat(this GpuTextureFormat format)` |  |
+| `bool IsSrgbFormat(this GpuTextureFormat format)` |  |
+| `bool IsCompressed(this GpuTextureFormat format)` | If pixels are stored together in blocks of 4x4, so that there is no size for a single one. |
+| `uint GetBlockCount(this GpuTextureFormat format, uint length)` | Gets the number of blocks for a number of pixels in a row or column. These are the same if it isn't compressed. |
+| `uint GetBytesPerBlock(this GpuTextureFormat format)` | Gets the size in bytes of a block, or of a single texel if it isn't compressed. |
+| `uint GetBytesPerPixel(this GpuTextureFormat format)` | Gets the size in bytes of a single texel of this format. |
+
+## VertexAttribute {#vertexattribute}
+
+```csharp
+public struct VertexAttribute
+```
+
+| Member | Description |
+| -- | -- |
+| `VertexAttribute()` |  |
+| `string SemanticName` |  |
+| `uint SemanticIndex` |  |
+| `GpuVertexFormat Format` |  |
+| `uint Offset` |  |
+
+## VertexLayoutInfo {#vertexlayoutinfo}
+
+```csharp
+public struct VertexLayoutInfo
+```
+
+| Member | Description |
+| -- | -- |
+| `VertexLayoutInfo()` |  |
+| `uint ArrayStride` |  |
+| `GpuVertexStepMode StepMode` |  |
+| `VertexAttribute[] Attributes` |  |

@@ -7,6 +7,8 @@
 }
 
 html {
+  /* Links to a heading would otherwise end up below the header */
+  scroll-padding-top: 12rem;
   scrollbar-gutter: stable;
   scroll-behavior: smooth;
 }

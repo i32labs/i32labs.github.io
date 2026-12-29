@@ -9,7 +9,7 @@ These are small tutorials that each show how to use a few components. Together t
 
 ![The finished game at night, with a campfire, coins, a lantern and someone who follows you](coin_game.jpg)
 
-How everything works, and why it works that way, is in the [docs](/nebula/). These only explain what is needed to get going.
+How everything works, and why it works that way, is in the [docs](/nebula/), and all types are in the [API reference](/nebula/api/). These only explain what is needed to get going.
 
 ## A First Scene
 
@@ -155,6 +155,7 @@ dotnet run
 
 You should see a green field below a blue sky. Hold the right mouse button to look around, and use the mouse wheel to zoom.
 
+- `Initialize` is called once, before anything is shown. Create your materials, effects and shaders in here and not when they are needed for the first time, as a [published game](#publishing) only contains the shaders of what exists by then
 - The scene is made of **entities**, and what an entity is depends on its **components**. The camera has a `Camera3D`, and moves because of the `CameraController`. The camera also needs a `Projection`, but as `Camera3D` [requires](/nebula/#required-components) one, a default one is added
 - Meshes and materials are **assets**. We only keep a `Handle` to them, so any number of entities can share the same cube. `MeshData` has a method for each simple shape, and adding one to the assets turns it into a mesh
 - The cube has a size of one, so the scale of the transform is its real size. The physics doesn't know about the scale, which is why the shape has a size of its own
@@ -557,9 +558,7 @@ private void AddFollower(NebulaEngine engine)
     var run = assets.Load<AnimationClip>("Assets/Models/run.fbx#Root|Run");
     var material = assets.Add(new PbrMaterial(engine, "robot") { DiffuseTexture = assets.Load<GpuTexture>("Assets/Textures/robot.png") });
 
-    var models = new SkinnedModels(engine.World.UniformProvider);
-    var follower = models.Create(
-        engine.World,
+    var follower = engine.World.CreateSkinnedModel(
         "follower",
         assets.Load<SkinnedModel>("Assets/Models/robot.fbx"),
         material,
