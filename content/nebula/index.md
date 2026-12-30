@@ -1917,6 +1917,8 @@ var ball = engine.Assets.Add(MeshData.Sphere(Vector3.One, segments: 32));
 
 There is also a `Plane`, `Capsule`, `Cylinder` and `Quad`, the last one is for [billboards](#mesh-types--pipelines). The size is always the full size and not half of it, so a sphere of `Vector3.One` has a radius of 0.5.
 
+`MeshData.Line` is a thin box between two points, for things such as a rope or a beam. Every line is a mesh of its own, so for many of them use a `Cuboid` and stretch each with its transform.
+
 A `MeshData` is only the vertices and indices, before any of it is on the GPU. This is also what is read from a model file, so from here on both take the same path and a shape doesn't need to know anything about the engine. Its memory is used again for the next one once it has been added,
 which means that each `MeshData` can only be added once. To show the same shape multiple times share the handle instead, this also lets them be drawn [together](#automatic-instancing).
 

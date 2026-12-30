@@ -59,7 +59,7 @@ A closed cylinder, standing upright. This only writes to your own memory, use [`
 public static class LineSegment
 ```
 
-A line with a thickness, as a thin box. This isn't finished: [`LineSegment.Create`](/nebula/api/primitives/#linesegment) always returns false and writes no vertices.
+A line with a thickness, as a thin box between two points. This only writes to your own memory, use [`MeshData.Line`](/nebula/api/meshing/#meshdata) for a mesh.
 
 | Member | Description |
 | -- | -- |

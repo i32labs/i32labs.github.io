@@ -56,6 +56,7 @@ Everything a [`Mesh`](/nebula/api/meshing/#mesh) is created from, before any of 
 | `static MeshData Plane(Vector2 size, int uvRepeat = 1, bool generatePhysicsMesh = false, string name = "plane")` | Creates a horizontal plane that faces up. `size`: The size along X and Z. `uvRepeat`: How many times the texture repeats along each side. `generatePhysicsMesh`: Whether to create [`MeshData.PhysicsShape`](/nebula/api/meshing/#meshdata). |
 | `static MeshData Sphere(Vector3 size, int segments = 24, string name = "sphere")` | `size`: The diameter along each axis. `segments`: How many segments there are around the sphere, more make its outline rounder. There are fewer when it's small on screen. |
 | `static MeshData Cuboid(Vector3 size, bool invertNormals = false, string name = "cuboid")` | `invertNormals`: Makes the inside visible instead of the outside, such as for a skybox. |
+| `static MeshData Line(Vector3 start, Vector3 end, float thickness, string name = "line")` | Creates a straight line between two points, such as for a rope or a beam. It has a thickness in the world, so it gets thinner with distance. |
 | `static MeshData Capsule(float radius, float height, string name = "capsule")` |  |
 | `static MeshData Cylinder(float radius, float height, string name = "cylinder")` |  |
 
