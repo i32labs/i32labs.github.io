@@ -20,7 +20,7 @@ public sealed class NetworkManager
 
 Shares entities with other players. One of them is the host, who the others join. Everyone can add entities with a [`Networked`](/nebula/api/networking/#networked) component, and is the only one who can change those. The host passes everything on.
 
-Everything is registered once, before connecting and in the same order for everyone. This is updated by the engine.
+Everything is registered before connecting, and in the same order for everyone. This is updated by the engine.
 
 | Member | Description |
 | -- | -- |
@@ -41,6 +41,7 @@ Everything is registered once, before connecting and in the same order for every
 | `void RegisterKind(string kind, Func<World, byte, Entity> create, int maxPerPlayer = 1024)` | Sets how to create an entity that someone else has added. The components that are synced don't have to be on it yet. `kind`: What is used for [`Networked`](/nebula/api/networking/#networked). `create`: Creates it in the world, for a player. `maxPerPlayer`: How many of them each player can have at once. Those that add more are disconnected, so nobody can fill up the memory of others. |
 | `void SyncComponent<T>(Interpolator<T>? interpolate = null, Predicate<T>? isValid = null)` | Keeps a type of component the same for everyone, on all entities that are [`Networked`](/nebula/api/networking/#networked). This is already done for [`Transform3D`](/nebula/api/components/#transform3d). All of its fields are sent the way they are in memory, so it can't have any that only mean something on this computer, such as handles and entities. `interpolate`: Makes changes smooth, without it they are shown the way they arrive. `isValid`: Checks what others send, which can be anything. Those that send something wrong are disconnected. |
 | `void RegisterMessage<T>(Action<byte, T> handle)` | Sets what to do with a message that was sent by [`NetworkManager.SendToHost`](/nebula/api/networking/#networkmanager) or [`NetworkManager.SendToOthers`](/nebula/api/networking/#networkmanager). The same applies to its fields as for [`NetworkManager.SyncComponent`](/nebula/api/networking/#networkmanager). `handle`: Called with the player that sent it. They can send anything, so check it first. |
+| `void ClearRegistrations()` | Forgets everything that was registered, to register something else for another level or scene. Only those who have registered the same can play together. |
 | `bool Host(int port = 7777, int maxPlayers = 16)` | Lets others join. `maxPlayers`: Including this one. Returns: False if that's not possible, such as when the port is in use by another app. |
 | `bool Join(string address, int port = 7777)` | Starts to join a host. Either [`NetworkManager.Connected`](/nebula/api/networking/#networkmanager) or [`NetworkManager.Disconnected`](/nebula/api/networking/#networkmanager) is called after a while. `address`: An IP address or a host name. Returns: False if the address can't be right. |
 | `void Disconnect()` | Leaves the game, or ends it for everyone as the host. The entities of others are deleted. |

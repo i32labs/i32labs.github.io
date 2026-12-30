@@ -1632,7 +1632,7 @@ If a computer has no audio device then nothing is heard, but sounds still go on 
 ```csharp
 var network = engine.Network;
 
-// Once, before connecting, and in the same order for everyone
+// Before connecting, and in the same order for everyone
 network.RegisterKind("player", (world, player) => CreateCharacter(world, player));
 network.SyncComponent<Health>();
 
@@ -1668,9 +1668,22 @@ network.SendToOthers(message);
 
 These always arrive, in the order they were sent. When something is up to everyone, such as the time of day, let the host own it and have the others ask for a change with `SendToHost`. The host and a player without a connection handle this right away, so a game that is played alone uses exactly the same code.
 
+### Large Worlds
+
+Don't send what everyone can create on their own. The Procedural World scene of the playground is an island with thousands of triangles that rockets can dig tunnels into, but only these are shared:
+
+- The number that the island is created from, together with the time and the weather. This is a component on an entity of the host
+- A few values for each hole, which are its position, direction and size. These take 10 bytes, and everyone cuts the hole into their own ground
+
+Each hole is an entity instead of a message, as those who join later get all entities of the host but none of the earlier messages. Rockets are messages, since they are gone by then. Everyone sees them explode right away, but only the host decides where there is a hole. If each player did this there would be small differences, and after a while someone would stand on ground that isn't there for the others.
+
+For this to work the same values must always create exactly the same thing. We round them before they are used for the first time, so the host doesn't have more digits than everyone else. Holes also must not depend on the order they are cut in.
+
 ### Connections
 
 The host uses UDP port 7777 by default. Within the same network this just works (once the firewall is told to allow it), but playing over the internet needs the port to be forwarded to the host. Players who have registered something else can't join, as they would not understand each other.
+
+If the levels of your game share different things, call `ClearRegistrations` when a level starts and register what that level needs. This way nobody can join a level from another one.
 
 `Connected`, `Disconnected`, `PlayerJoined` and `PlayerLeft` tell you what is going on, and `Ping` how long an answer from the host takes.
 
