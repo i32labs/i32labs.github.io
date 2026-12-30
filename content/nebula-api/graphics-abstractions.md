@@ -1,7 +1,7 @@
 +++
 title = 'Nebula.Graphics.Abstractions'
 url = '/nebula/api/graphics-abstractions/'
-summary = '''[`ColorInfo`](/nebula/api/graphics-abstractions/#colorinfo), [`ComputePass`](/nebula/api/graphics-abstractions/#computepass), [`DepthInfo`](/nebula/api/graphics-abstractions/#depthinfo), [`DepthResolveMode`](/nebula/api/graphics-abstractions/#depthresolvemode), [`DescriptorHandle<T>`](/nebula/api/graphics-abstractions/#descriptorhandle-1), [`DescriptorType`](/nebula/api/graphics-abstractions/#descriptortype), [`DispatchArguments`](/nebula/api/graphics-abstractions/#dispatcharguments), [`DrawIndexedArguments`](/nebula/api/graphics-abstractions/#drawindexedarguments), [`GpuAlphaMode`](/nebula/api/graphics-abstractions/#gpualphamode), [`GpuBlendComponent`](/nebula/api/graphics-abstractions/#gpublendcomponent), [`GpuBlendFactor`](/nebula/api/graphics-abstractions/#gpublendfactor), [`GpuBlendOperation`](/nebula/api/graphics-abstractions/#gpublendoperation), [`GpuBlendState`](/nebula/api/graphics-abstractions/#gpublendstate), [`GpuBuffer`](/nebula/api/graphics-abstractions/#gpubuffer), [`GpuBufferInfo`](/nebula/api/graphics-abstractions/#gpubufferinfo), [`GpuBufferUsage`](/nebula/api/graphics-abstractions/#gpubufferusage), [`GpuBufferWriteType`](/nebula/api/graphics-abstractions/#gpubufferwritetype), [`GpuColorTarget`](/nebula/api/graphics-abstractions/#gpucolortarget), [`GpuColorWrites`](/nebula/api/graphics-abstractions/#gpucolorwrites), [`GpuCompareFunction`](/nebula/api/graphics-abstractions/#gpucomparefunction), [`GpuComparisonFunction`](/nebula/api/graphics-abstractions/#gpucomparisonfunction), [`GpuComputePassInfo`](/nebula/api/graphics-abstractions/#gpucomputepassinfo), [`GpuComputePipeline`](/nebula/api/graphics-abstractions/#gpucomputepipeline), [`GpuComputePipelineInfo`](/nebula/api/graphics-abstractions/#gpucomputepipelineinfo), [`GpuCullMode`](/nebula/api/graphics-abstractions/#gpucullmode), [`GpuDependency`](/nebula/api/graphics-abstractions/#gpudependency), [`GpuDepthTarget`](/nebula/api/graphics-abstractions/#gpudepthtarget), [`GpuExtent3D`](/nebula/api/graphics-abstractions/#gpuextent3d), [`GpuFrontFace`](/nebula/api/graphics-abstractions/#gpufrontface), [`GpuHeapType`](/nebula/api/graphics-abstractions/#gpuheaptype), [`GpuImageCopyView`](/nebula/api/graphics-abstractions/#gpuimagecopyview), [`GpuIndexFormat`](/nebula/api/graphics-abstractions/#gpuindexformat), [`GpuPassTime`](/nebula/api/graphics-abstractions/#gpupasstime), [`GpuPolygonMode`](/nebula/api/graphics-abstractions/#gpupolygonmode), [`GpuPrimitiveTopology`](/nebula/api/graphics-abstractions/#gpuprimitivetopology), [`GpuRenderPassInfo`](/nebula/api/graphics-abstractions/#gpurenderpassinfo), [`GpuRenderPipeline`](/nebula/api/graphics-abstractions/#gpurenderpipeline), [`GpuRenderPipelineInfo`](/nebula/api/graphics-abstractions/#gpurenderpipelineinfo), [`GpuResource`](/nebula/api/graphics-abstractions/#gpuresource), [`GpuSampler`](/nebula/api/graphics-abstractions/#gpusampler), [`GpuSamplerAddressMode`](/nebula/api/graphics-abstractions/#gpusampleraddressmode), [`GpuSamplerFilter`](/nebula/api/graphics-abstractions/#gpusamplerfilter), [`GpuShaderModule`](/nebula/api/graphics-abstractions/#gpushadermodule), [`GpuTexture`](/nebula/api/graphics-abstractions/#gputexture), [`GpuTextureDimension`](/nebula/api/graphics-abstractions/#gputexturedimension), [`GpuTextureFormat`](/nebula/api/graphics-abstractions/#gputextureformat), [`GpuTextureInfo`](/nebula/api/graphics-abstractions/#gputextureinfo), [`GpuTextureLayout`](/nebula/api/graphics-abstractions/#gputexturelayout), [`GpuTextureReadback`](/nebula/api/graphics-abstractions/#gputexturereadback), [`GpuTextureUsage`](/nebula/api/graphics-abstractions/#gputextureusage), [`GpuUsage`](/nebula/api/graphics-abstractions/#gpuusage), [`GpuVertexFormat`](/nebula/api/graphics-abstractions/#gpuvertexformat), [`GpuVertexStepMode`](/nebula/api/graphics-abstractions/#gpuvertexstepmode), [`GraphicsContextExtensions`](/nebula/api/graphics-abstractions/#graphicscontextextensions), [`IGraphicsContext`](/nebula/api/graphics-abstractions/#igraphicscontext), [`IPass`](/nebula/api/graphics-abstractions/#ipass), [`LiteDescriptorHandle<T>`](/nebula/api/graphics-abstractions/#litedescriptorhandle-1), [`LoadOp`](/nebula/api/graphics-abstractions/#loadop), [`RenderPass`](/nebula/api/graphics-abstractions/#renderpass), [`ResourceDescriptor<T>`](/nebula/api/graphics-abstractions/#resourcedescriptor-1), [`ShaderMode`](/nebula/api/graphics-abstractions/#shadermode), [`ShaderTarget`](/nebula/api/graphics-abstractions/#shadertarget), [`StoreOp`](/nebula/api/graphics-abstractions/#storeop), [`TextureFormatExtensions`](/nebula/api/graphics-abstractions/#textureformatextensions), [`VertexAttribute`](/nebula/api/graphics-abstractions/#vertexattribute), [`VertexLayoutInfo`](/nebula/api/graphics-abstractions/#vertexlayoutinfo)'''
+summary = '''[`ColorInfo`](/nebula/api/graphics-abstractions/#colorinfo), [`ComputePass`](/nebula/api/graphics-abstractions/#computepass), [`DepthInfo`](/nebula/api/graphics-abstractions/#depthinfo), [`DepthResolveMode`](/nebula/api/graphics-abstractions/#depthresolvemode), [`DescriptorHandle<T>`](/nebula/api/graphics-abstractions/#descriptorhandle-1), [`DescriptorType`](/nebula/api/graphics-abstractions/#descriptortype), [`DispatchArguments`](/nebula/api/graphics-abstractions/#dispatcharguments), [`DrawIndexedArguments`](/nebula/api/graphics-abstractions/#drawindexedarguments), [`GpuAlphaMode`](/nebula/api/graphics-abstractions/#gpualphamode), [`GpuBlendComponent`](/nebula/api/graphics-abstractions/#gpublendcomponent), [`GpuBlendFactor`](/nebula/api/graphics-abstractions/#gpublendfactor), [`GpuBlendOperation`](/nebula/api/graphics-abstractions/#gpublendoperation), [`GpuBlendState`](/nebula/api/graphics-abstractions/#gpublendstate), [`GpuBuffer`](/nebula/api/graphics-abstractions/#gpubuffer), [`GpuBufferInfo`](/nebula/api/graphics-abstractions/#gpubufferinfo), [`GpuBufferUsage`](/nebula/api/graphics-abstractions/#gpubufferusage), [`GpuBufferWriteType`](/nebula/api/graphics-abstractions/#gpubufferwritetype), [`GpuColorTarget`](/nebula/api/graphics-abstractions/#gpucolortarget), [`GpuColorWrites`](/nebula/api/graphics-abstractions/#gpucolorwrites), [`GpuCompareFunction`](/nebula/api/graphics-abstractions/#gpucomparefunction), [`GpuComputePassInfo`](/nebula/api/graphics-abstractions/#gpucomputepassinfo), [`GpuComputePipeline`](/nebula/api/graphics-abstractions/#gpucomputepipeline), [`GpuComputePipelineInfo`](/nebula/api/graphics-abstractions/#gpucomputepipelineinfo), [`GpuCullMode`](/nebula/api/graphics-abstractions/#gpucullmode), [`GpuDependency`](/nebula/api/graphics-abstractions/#gpudependency), [`GpuDepthTarget`](/nebula/api/graphics-abstractions/#gpudepthtarget), [`GpuExtent3D`](/nebula/api/graphics-abstractions/#gpuextent3d), [`GpuFrontFace`](/nebula/api/graphics-abstractions/#gpufrontface), [`GpuHeapType`](/nebula/api/graphics-abstractions/#gpuheaptype), [`GpuImageCopyView`](/nebula/api/graphics-abstractions/#gpuimagecopyview), [`GpuIndexFormat`](/nebula/api/graphics-abstractions/#gpuindexformat), [`GpuPassTime`](/nebula/api/graphics-abstractions/#gpupasstime), [`GpuPolygonMode`](/nebula/api/graphics-abstractions/#gpupolygonmode), [`GpuPrimitiveTopology`](/nebula/api/graphics-abstractions/#gpuprimitivetopology), [`GpuRenderPassInfo`](/nebula/api/graphics-abstractions/#gpurenderpassinfo), [`GpuRenderPipeline`](/nebula/api/graphics-abstractions/#gpurenderpipeline), [`GpuRenderPipelineInfo`](/nebula/api/graphics-abstractions/#gpurenderpipelineinfo), [`GpuResource`](/nebula/api/graphics-abstractions/#gpuresource), [`GpuSampler`](/nebula/api/graphics-abstractions/#gpusampler), [`GpuShaderModule`](/nebula/api/graphics-abstractions/#gpushadermodule), [`GpuTexture`](/nebula/api/graphics-abstractions/#gputexture), [`GpuTextureDimension`](/nebula/api/graphics-abstractions/#gputexturedimension), [`GpuTextureFormat`](/nebula/api/graphics-abstractions/#gputextureformat), [`GpuTextureInfo`](/nebula/api/graphics-abstractions/#gputextureinfo), [`GpuTextureLayout`](/nebula/api/graphics-abstractions/#gputexturelayout), [`GpuTextureReadback`](/nebula/api/graphics-abstractions/#gputexturereadback), [`GpuTextureUsage`](/nebula/api/graphics-abstractions/#gputextureusage), [`GpuUsage`](/nebula/api/graphics-abstractions/#gpuusage), [`GpuVertexFormat`](/nebula/api/graphics-abstractions/#gpuvertexformat), [`GpuVertexStepMode`](/nebula/api/graphics-abstractions/#gpuvertexstepmode), [`GraphicsContextExtensions`](/nebula/api/graphics-abstractions/#graphicscontextextensions), [`IGraphicsContext`](/nebula/api/graphics-abstractions/#igraphicscontext), [`IPass`](/nebula/api/graphics-abstractions/#ipass), [`LiteDescriptorHandle<T>`](/nebula/api/graphics-abstractions/#litedescriptorhandle-1), [`LoadOp`](/nebula/api/graphics-abstractions/#loadop), [`RenderPass`](/nebula/api/graphics-abstractions/#renderpass), [`ResourceDescriptor<T>`](/nebula/api/graphics-abstractions/#resourcedescriptor-1), [`ShaderMode`](/nebula/api/graphics-abstractions/#shadermode), [`ShaderTarget`](/nebula/api/graphics-abstractions/#shadertarget), [`StoreOp`](/nebula/api/graphics-abstractions/#storeop), [`TextureFormatExtensions`](/nebula/api/graphics-abstractions/#textureformatextensions), [`VertexAttribute`](/nebula/api/graphics-abstractions/#vertexattribute), [`VertexLayoutInfo`](/nebula/api/graphics-abstractions/#vertexlayoutinfo)'''
 +++
 
 ## ColorInfo {#colorinfo}
@@ -358,25 +358,6 @@ When a pixel passes the depth test, with its own depth on the left. [`GpuCompare
 | `GreaterEqual` |  |
 | `Always` |  |
 
-## GpuComparisonFunction {#gpucomparisonfunction}
-
-```csharp
-public enum GpuComparisonFunction
-```
-
-The same as [`GpuCompareFunction`](/nebula/api/graphics-abstractions/#gpucomparefunction), but for samplers. Not used by anything yet: a [`ComparisonSamplerType`](/nebula/api/graphics/#comparisonsamplertype) always uses less.
-
-| Value | Description |
-| -- | -- |
-| `Never` |  |
-| `Less` |  |
-| `Equal` |  |
-| `LessEqual` |  |
-| `Greater` |  |
-| `NotEqual` |  |
-| `GreaterEqual` |  |
-| `Always` |  |
-
 ## GpuComputePassInfo {#gpucomputepassinfo}
 
 ```csharp
@@ -657,35 +638,6 @@ How shaders read a texture between its texels and past its edges. The engine alr
 | Member | Description |
 | -- | -- |
 | `abstract ResourceDescriptor<GpuSampler> GetDescriptorIndex()` | Gets the index shaders use to access this sampler. |
-
-## GpuSamplerAddressMode {#gpusampleraddressmode}
-
-```csharp
-public enum GpuSamplerAddressMode
-```
-
-What a sampler returns outside of the texture. Not used by anything yet: samplers are created from a [`SamplerType`](/nebula/api/graphics/#samplertype) with fixed settings.
-
-| Value | Description |
-| -- | -- |
-| `Wrap` |  |
-| `Mirror` |  |
-| `Clamp` |  |
-| `Border` |  |
-
-## GpuSamplerFilter {#gpusamplerfilter}
-
-```csharp
-public enum GpuSamplerFilter
-```
-
-How a sampler blends the texels around a position. Not used by anything yet: samplers are created from a [`SamplerType`](/nebula/api/graphics/#samplertype) with fixed settings.
-
-| Value | Description |
-| -- | -- |
-| `Point` |  |
-| `Linear` |  |
-| `Anisotropic` |  |
 
 ## GpuShaderModule {#gpushadermodule}
 

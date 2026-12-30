@@ -1542,6 +1542,8 @@ var player = new AnimationPlayer(idle) { IsPlaying = true };
 var character = world.CreateSkinnedModel("character", model, material, transform, player);
 ```
 
+A bone moves in a straight line from one key to the next, or stays where it is until the next key if the file says that it is stepped. Curves (`CUBICSPLINE` in glTF) also become straight lines, as Assimp drops their tangents. Bake them to more keys in your modelling tool if you can see the difference.
+
 ### Blending
 
 To switch to another clip, call `Play`. This blends from the current pose to the new clip, as a character that is suddenly in another pose looks broken:

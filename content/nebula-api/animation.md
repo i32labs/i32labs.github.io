@@ -44,10 +44,10 @@ How to get from one key of an animation to the next.
 
 | Value | Description |
 | -- | -- |
-| `Step` |  |
-| `Linear` |  |
-| `SphericalLinear` |  |
-| `CubicSpline` |  |
+| `Step` | Keeps the value until the next key and then jumps to it. |
+| `Linear` | Moves to the next key at a constant speed. |
+| `SphericalLinear` | For rotations that turn at a constant speed. We use [`AnimationInterpolation.Linear`](/nebula/api/animation/#animationinterpolation) instead, which is faster and looks the same when the keys are close together. |
+| `CubicSpline` | Follows a curve. We use [`AnimationInterpolation.Linear`](/nebula/api/animation/#animationinterpolation) instead, as the importer drops the tangents of the keys. Bake the curve to more keys when you export the model, if you see a difference. |
 
 ## AnimationPlayer {#animationplayer}
 
@@ -74,11 +74,11 @@ Plays animations on an entity with a skeleton. Use [`AnimationPlayer.Play`](/neb
 public readonly record struct AnimationQuaternion : IAnimationKey
 ```
 
-The rotation of a bone at one time, relative to its parent. `Interpolation` is what the file asks for, but we always blend linearly to the next key.
+The rotation of a bone at one time, relative to its parent. `Interpolation` is for the time until the next key.
 
 | Member | Description |
 | -- | -- |
-| `AnimationQuaternion(double Time, Quaternion Value, AnimationInterpolation Interpolation)` | The rotation of a bone at one time, relative to its parent. `Interpolation` is what the file asks for, but we always blend linearly to the next key. |
+| `AnimationQuaternion(double Time, Quaternion Value, AnimationInterpolation Interpolation)` | The rotation of a bone at one time, relative to its parent. `Interpolation` is for the time until the next key. |
 | `double Time { get; init; }` |  |
 | `Quaternion Value { get; init; }` |  |
 | `AnimationInterpolation Interpolation { get; init; }` |  |
@@ -89,11 +89,11 @@ The rotation of a bone at one time, relative to its parent. `Interpolation` is w
 public readonly record struct AnimationVector : IAnimationKey
 ```
 
-The position or the scale of a bone at one time. `Interpolation` is what the file asks for, but we always blend linearly to the next key.
+The position or the scale of a bone at one time. `Interpolation` is for the time until the next key.
 
 | Member | Description |
 | -- | -- |
-| `AnimationVector(double Time, Vector3 Value, AnimationInterpolation Interpolation)` | The position or the scale of a bone at one time. `Interpolation` is what the file asks for, but we always blend linearly to the next key. |
+| `AnimationVector(double Time, Vector3 Value, AnimationInterpolation Interpolation)` | The position or the scale of a bone at one time. `Interpolation` is for the time until the next key. |
 | `double Time { get; init; }` |  |
 | `Vector3 Value { get; init; }` |  |
 | `AnimationInterpolation Interpolation { get; init; }` |  |
