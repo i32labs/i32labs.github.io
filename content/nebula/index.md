@@ -854,6 +854,40 @@ It can then be added to the chain like any other effect. There are a few things 
 - Override `DrawDebugUI` to show settings in the debug view.
 - If you need textures of your own (such as for blurring in multiple passes), override `ProcessToTarget`, `OnWindowResize` and `Destroy`. `BloomEffect` is a good example of this.
 
+#### Stencils
+
+A stencil is a number from 0 to 255 for each pixel. One pipeline writes it, and another then only draws where it has a certain value. This is useful for lines around objects, or for a portal where another place should only be visible within its frame.
+
+A texture needs the format `Depth32FloatStencil8` to have one. The depth of the scene is `Depth32Float`, as nothing in the engine uses a stencil and it would take up to twice the memory. An effect that needs one creates its own texture:
+
+```csharp
+// Marks the pixels of an object
+var mark = new DepthInfo
+{
+    Format = GpuTextureFormat.Depth32FloatStencil8,
+    DepthCompare = GpuCompareFunction.GreaterEqual,
+    Stencil = new GpuStencilState { PassOperation = GpuStencilOperation.Replace },
+};
+
+// Draws a larger object, but not where it was marked
+var outline = new DepthInfo
+{
+    Format = GpuTextureFormat.Depth32FloatStencil8,
+    DepthCompare = GpuCompareFunction.Always,
+    DepthWriteEnabled = false,
+    Stencil = new GpuStencilState { Compare = GpuCompareFunction.NotEqual },
+};
+```
+
+`Replace` writes the number that was set with `pass.SetStencilReference(1)`, and `NotEqual` compares with the same one. It goes back to 0 at the start of each pass.
+
+- The stencil of a pass is read only by default. Set `StencilReadOnly` to `false` in the `GpuDepthTarget` to write or clear it, and `StencilStoreOp` to `Store` if a later pass needs it.
+- All pipelines of a pass need the format of its depth texture, also those that don't use the stencil.
+- Shaders can only read the depth of such a texture. If a pass does this while testing against it, both the depth and the stencil have to be read only.
+- With multisampling, only the depth is resolved.
+
+`HighlightEffect` in the playground draws lines around objects this way, and also shows what is behind a wall. It moves 16 copies of an object in different directions instead of making it larger, so that the line has the same width everywhere. The Highlights scene shows what it looks like.
+
 ### Descriptor Heaps & Descriptor Handles
 
 CPU only staging descriptor heaps are not used, resources are allocated directly to GPU visible heaps, and indexed within the shader. This does not apply to RTV and DSVs.
@@ -1831,6 +1865,8 @@ _ui.Theme = UITheme.CreateDark(UIColor.FromHex(0x7A4CF0)) with { ControlRadius =
 
 The default font is [Inter](https://rsms.me/inter/), slightly bolder than usual as thin letters are hard to read on something dark. All digits have the same width, so a number that changes doesn't move what is next to it. The debug windows use the font that comes with ImGui instead, where every letter has the same width.
 
+A font can have several textures, which are the pages of its `.fnt` file. This is for fonts with more characters than fit in one, and letters are left out while their page is loading.
+
 Letters such as "AV" are closer together than others, as there would be a gap between them otherwise. This is called kerning, and uses the `kerning` lines of a `.fnt` file if it has any. Our font has none for digits, so that numbers keep their width. Pairs with a space are ignored in every font, because Clay measures words one by one.
 
 The game is blurred behind frost, which `IsFrosted` does for any element with a transparent background. We only blur the finished image once per frame, and not at all while no frost is visible. Only the parts behind frost are blurred, along with enough of what is around them for it to look the same as if we had blurred everything. A small panel is therefore a lot cheaper than one that covers the whole window. This means that only the game is behind it and never another element, as we would have to blur everything again for each layer of the UI. Lists and tooltips are nearly opaque because of this: they are mostly on top of panels, and would look like a hole in them.
@@ -2277,11 +2313,27 @@ A component that implements `IDebugComponent` decides what is shown for it. This
 
 ### Gizmos
 
-A `GizmoComponent` shows a box or a cone on top of the scene, for things that you can't see otherwise such as a trigger:
+A `GizmoComponent` draws the lines of a shape, for things that you can't see otherwise such as a trigger:
 
 ```csharp
 trigger.Add(new GizmoComponent(GizmoType.Box, size, color));
 ```
+
+The size has three numbers, and what they mean depends on the shape:
+
+| Shape | X | Y | Z |
+| ----- | - | - | - |
+| `Box` | Width | Height | Depth |
+| `Sphere` | Radius | | |
+| `Cone` | Radius | Height | |
+| `Cylinder` | Radius | Height | |
+| `Line` | Where it ends, relative to the entity | | |
+| `Circle` | Radius | | |
+| `Quad` | Width | Height | |
+
+Gizmos move, turn and scale with the transform of their entity, and are hidden behind objects in front of them. A cone has its tip at the top, a circle lies flat and a quad stands upright. All lines are one pixel wide, as neither Direct3D 12 nor Metal can draw wider ones.
+
+The shape, size and color can be changed at any time. The Gizmos scene of the playground uses this for a trigger that turns red when something is in it, and a line to whatever a guard can see.
 
 ### API Reference
 
